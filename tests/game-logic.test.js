@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { shuffle, generateValues, formatTime, escapeHtml, CELL_COLORS } from '../game-logic.js';
+import { shuffle, generateValues, formatTime, escapeHtml, CELL_COLORS } from '../public/game-logic.js';
 
 describe('shuffle()', () => {
   it('should return an array of the same length', () => {

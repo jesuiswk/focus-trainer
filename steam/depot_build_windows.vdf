@@ -1,0 +1,17 @@
+"DepotBuild"
+{
+	// Replace with your Windows depot ID (must match app_build.vdf).
+	"DepotID" "1000001"
+
+	// The folder made by `npm run dist:win`, relative to ContentRoot.
+	"ContentRoot" "win-unpacked/"
+
+	"FileMapping"
+	{
+		"LocalPath" "*"
+		"DepotPath" "."
+		"Recursive" "1"
+	}
+
+	"FileExclusion" "*.pdb"
+}

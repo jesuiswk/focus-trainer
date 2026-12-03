@@ -1,0 +1,23 @@
+"AppBuild"
+{
+	// Replace 1000000 with your App ID from Steamworks.
+	"AppID" "1000000"
+	"Desc" "Focus Trainer build"
+
+	// Paths are relative to this file.
+	"ContentRoot" "../dist/"
+	"BuildOutput" "../dist/steam-output/"
+
+	// Leave empty to upload without making it live. Set to a branch name
+	// such as "beta" to put the build on that branch straight away.
+	// The default branch can only be set live from the Steamworks site.
+	"SetLive" ""
+
+	"Depots"
+	{
+		// One depot per operating system. Use the depot IDs shown under
+		// SteamPipe > Depots for your app, and delete any you don't ship.
+		"1000001" "depot_build_windows.vdf"
+		"1000002" "depot_build_linux.vdf"
+	}
+}

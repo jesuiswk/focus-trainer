@@ -1,0 +1,15 @@
+"DepotBuild"
+{
+	// Replace with your Linux depot ID (must match app_build.vdf).
+	"DepotID" "1000002"
+
+	// The folder made by `npm run dist:linux`, relative to ContentRoot.
+	"ContentRoot" "linux-unpacked/"
+
+	"FileMapping"
+	{
+		"LocalPath" "*"
+		"DepotPath" "."
+		"Recursive" "1"
+	}
+}

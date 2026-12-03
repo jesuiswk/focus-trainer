@@ -2,8 +2,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import path from 'path';
 import fs from 'fs';
 import http from 'http';
-import express from 'express';
-import initSqlJs from 'sql.js';
+import { createRequire } from 'module';
+
+const { startServer } = createRequire(import.meta.url)('../server.js');
 
 function fetchJson(url, options = {}) {
   return new Promise((resolve, reject) => {
@@ -33,81 +34,15 @@ describe('API /api/scores', () => {
 
   beforeAll(async () => {
     if (fs.existsSync(TEST_DB_PATH)) fs.unlinkSync(TEST_DB_PATH);
-    const SQL = await initSqlJs();
-    const db = new SQL.Database();
-    db.run('CREATE TABLE IF NOT EXISTS highscores (' +
-      'id INTEGER PRIMARY KEY AUTOINCREMENT,' +
-      'name TEXT NOT NULL,' +
-      'time REAL NOT NULL,' +
-      'gridSize INTEGER NOT NULL,' +
-      'mode TEXT NOT NULL,' +
-      'date INTEGER NOT NULL)');
-    function saveDb() {
-      const data = db.export();
-      const buffer = Buffer.from(data);
-      fs.writeFileSync(TEST_DB_PATH, buffer);
-    }
-    saveDb();
-    const app = express();
-    app.use(express.json());
-
-    app.get('/api/scores', function (req, res) {
-      try {
-        const stmt = db.prepare(
-          'SELECT id, name, time, gridSize, mode, date FROM highscores ORDER BY time ASC LIMIT 100');
-        const rows = [];
-        while (stmt.step()) rows.push(stmt.getAsObject());
-        stmt.free();
-        res.json(rows);
-      } catch (err) {
-        res.status(500).json({ error: 'Failed to fetch scores' });
-      }
-    });
-    app.post('/api/scores', function (req, res) {
-      try {
-        const body = req.body;
-        if (!body || !body.name || body.time == null || body.gridSize == null || !body.mode) {
-          return res.status(400).json({ error: 'Missing required fields' });
-        }
-        const date = Date.now();
-        const roundedTime = parseFloat(parseFloat(body.time).toFixed(1));
-        db.run(
-          'INSERT INTO highscores (name, time, gridSize, mode, date) VALUES (?, ?, ?, ?, ?)',
-          [body.name, roundedTime, body.gridSize, body.mode, date]);
-        const result = db.exec('SELECT last_insert_rowid() as id');
-        const id = result[0].values[0][0];
-        saveDb();
-        res.json({
-          id, name: body.name, time: roundedTime,
-          gridSize: body.gridSize, mode: body.mode, date
-        });
-      } catch (err) {
-        res.status(500).json({ error: 'Failed to save score' });
-      }
-    });
-    app.delete('/api/scores', function (req, res) {
-      try {
-        db.run('DELETE FROM highscores');
-        saveDb();
-        res.json({ success: true });
-      } catch (err) {
-        res.status(500).json({ error: 'Failed to clear scores' });
-      }
-    });
-
-    await new Promise((resolve) => {
-      server = app.listen(0, () => {
-        const addr = server.address();
-        baseUrl = 'http://localhost:' + addr.port;
-        resolve();
-      });
-    });
+    server = await startServer({ dbPath: TEST_DB_PATH, port: 0 });
+    baseUrl = 'http://127.0.0.1:' + server.port;
   });
 
-  afterAll(() => {
-    if (server) server.close();
+  afterAll(async () => {
+    if (server) await server.close();
     if (fs.existsSync(TEST_DB_PATH)) fs.unlinkSync(TEST_DB_PATH);
   });
+
   it('should return an empty array on GET initially', async () => {
     const res = await fetchJson(baseUrl + '/api/scores');
     expect(res.status).toBe(200);
@@ -217,5 +152,32 @@ describe('API /api/scores', () => {
     const res = await fetchJson(baseUrl + '/api/scores');
     expect(res.status).toBe(200);
     expect(res.data).toEqual([]);
+  });
+
+  it('should serve the game page', async () => {
+    const res = await new Promise((resolve, reject) => {
+      http.get(baseUrl + '/', (r) => {
+        let body = '';
+        r.on('data', (c) => { body += c; });
+        r.on('end', () => resolve({ status: r.statusCode, body }));
+      }).on('error', reject);
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toContain('Focus Trainer');
+  });
+
+  it('should not expose server code or the database', async () => {
+    for (const file of ['/server.js', '/package.json', '/.tmp-test-highscores.db']) {
+      const res = await new Promise((resolve, reject) => {
+        http.get(baseUrl + file, (r) => {
+          let body = '';
+          r.on('data', (c) => { body += c; });
+          r.on('end', () => resolve({ status: r.statusCode, body }));
+        }).on('error', reject);
+      });
+      expect(res.body).not.toContain('require(');
+      expect(res.body).not.toContain('"dependencies"');
+      expect(res.body).not.toContain('SQLite format');
+    }
   });
 });

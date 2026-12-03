@@ -3,18 +3,29 @@ const path = require('path');
 const fs = require('fs');
 const initSqlJs = require('sql.js');
 
-async function start() {
+const PUBLIC_DIR = path.join(__dirname, 'public');
+
+/**
+ * Start the high-score server.
+ *
+ * Options:
+ *   dbPath - where the SQLite file lives (default: ./highscores.db)
+ *   port   - port to listen on; 0 picks a free one (default: $PORT or 3456)
+ *   host   - interface to bind (default: 127.0.0.1, so only this computer can connect)
+ *
+ * Resolves to { port, close() }.
+ */
+async function startServer(options) {
+  const opts = options || {};
+  const dbPath = opts.dbPath || path.join(__dirname, 'highscores.db');
+  const port = opts.port != null ? opts.port : (process.env.PORT || 3456);
+  const host = opts.host || '127.0.0.1';
+
   const SQL = await initSqlJs();
-
-  const DB_PATH = path.join(__dirname, 'highscores.db');
-  let db;
-
-  if (fs.existsSync(DB_PATH)) {
-    const buffer = fs.readFileSync(DB_PATH);
-    db = new SQL.Database(buffer);
-  } else {
-    db = new SQL.Database();
-  }
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = fs.existsSync(dbPath)
+    ? new SQL.Database(fs.readFileSync(dbPath))
+    : new SQL.Database();
 
   db.run(
     'CREATE TABLE IF NOT EXISTS highscores (' +
@@ -28,18 +39,14 @@ async function start() {
   saveDb();
 
   function saveDb() {
-    const data = db.export();
-    const buffer = Buffer.from(data);
-    fs.writeFileSync(DB_PATH, buffer);
+    fs.writeFileSync(dbPath, Buffer.from(db.export()));
   }
 
   const app = express();
-  const PORT = process.env.PORT || 3456;
-
   app.use(express.json());
-  app.use(express.static(path.join(__dirname)));
+  // Only the front-end folder is served, never server code or the database.
+  app.use(express.static(PUBLIC_DIR));
 
-  // GET /api/scores
   app.get('/api/scores', function(req, res) {
     try {
       const stmt = db.prepare('SELECT id, name, time, gridSize, mode, date FROM highscores ORDER BY time ASC LIMIT 100');
@@ -54,19 +61,17 @@ async function start() {
     }
   });
 
-  // POST /api/scores
   app.post('/api/scores', function(req, res) {
     try {
       const body = req.body;
-      if (!body.name || body.time == null || body.gridSize == null || !body.mode) {
+      if (!body || !body.name || body.time == null || body.gridSize == null || !body.mode) {
         return res.status(400).json({ error: 'Missing required fields' });
       }
       const date = Date.now();
       const roundedTime = parseFloat(parseFloat(body.time).toFixed(1));
       db.run('INSERT INTO highscores (name, time, gridSize, mode, date) VALUES (?, ?, ?, ?, ?)',
         [body.name, roundedTime, body.gridSize, body.mode, date]);
-      const result = db.exec('SELECT last_insert_rowid() as id');
-      const id = result[0].values[0][0];
+      const id = db.exec('SELECT last_insert_rowid() as id')[0].values[0][0];
       saveDb();
       res.json({ id: id, name: body.name, time: roundedTime, gridSize: body.gridSize, mode: body.mode, date: date });
     } catch (err) {
@@ -74,7 +79,6 @@ async function start() {
     }
   });
 
-  // DELETE /api/scores
   app.delete('/api/scores', function(req, res) {
     try {
       db.run('DELETE FROM highscores');
@@ -85,17 +89,32 @@ async function start() {
     }
   });
 
-  // Serve frontend for any non-API route
+  // Serve the front end for any other non-API route
   app.use(function(req, res, next) {
     if (req.path.indexOf('/api/') === 0) {
       return next();
     }
-    res.sendFile(path.join(__dirname, 'index.html'));
+    res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
   });
 
-  app.listen(PORT, function() {
-    console.log('Focus Trainer server running at http://localhost:' + PORT);
+  return new Promise(function(resolve, reject) {
+    const server = app.listen(port, host, function() {
+      resolve({
+        port: server.address().port,
+        close: function() {
+          return new Promise(function(done) { server.close(function() { done(); }); });
+        }
+      });
+    });
+    server.on('error', reject);
   });
 }
 
-start().catch(function(err) { console.error(err); process.exit(1); });
+module.exports = { startServer };
+
+// `npm start` / `node server.js` runs it as a plain web server
+if (require.main === module) {
+  startServer()
+    .then(function(s) { console.log('Focus Trainer server running at http://localhost:' + s.port); })
+    .catch(function(err) { console.error(err); process.exit(1); });
+}
