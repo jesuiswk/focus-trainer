@@ -1,0 +1,11 @@
+{
+  "pages": [
+    "pages/index/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "🎯 专注力训练",
+    "navigationBarBackgroundColor": "#0f0c29",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#0f0c29"
+  }
+}

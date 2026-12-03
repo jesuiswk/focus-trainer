@@ -1,0 +1,99 @@
+<view class="container">
+  <text class="title">🎯 专注力训练</text>
+
+  <!-- Controls -->
+  <view class="controls">
+    <view class="control-group">
+      <text class="control-label">网格大小：</text>
+      <picker mode="selector" range="{{gridSizeRange}}" value="{{gridSizeIndex}}" bindchange="onGridSizeChange">
+        <view class="picker-display picker-grid">{{gridSize}} × {{gridSize}}</view>
+      </picker>
+    </view>
+    <view class="control-group">
+      <text class="control-label">模式：</text>
+      <picker mode="selector" range="{{modeRange}}" value="{{modeIndex}}" bindchange="onModeChange">
+        <view class="picker-display picker-mode">{{modeRange[modeIndex]}}</view>
+      </picker>
+    </view>
+    <button class="btn-start {{gameStarted ? 'btn-restart' : ''}}" bindtap="startGame">
+      <text>{{gameStarted ? '🔄 重新开始' : '▶ 开始游戏'}}</text>
+    </button>
+  </view>
+
+  <!-- Status Bar -->
+  <view class="status-bar">
+    <view class="status-item">
+      <text class="status-label">下一个：</text>
+      <text class="status-value status-next">{{nextTarget}}</text>
+    </view>
+    <view class="status-item">
+      <text class="status-label">用时：</text>
+      <text class="status-value status-timer">{{timer}}</text>
+    </view>
+  </view>
+
+  <!-- Grid -->
+  <view class="grid grid-size-{{gridSize}}" style="grid-template-columns: repeat({{gridSize}}, 1fr);">
+    <view 
+      tt:for="{{cells}}" 
+      tt:key="key" 
+      class="grid-cell {{item.color}} {{item.found ? 'found' : ''}} {{item.wrong ? 'wrong' : ''}} {{!gameStarted || isFinished ? 'disabled' : ''}}"
+      data-index="{{item.key}}"
+      bindtap="onCellTap"
+    >
+      <text class="cell-text">{{item.value}}</text>
+    </view>
+  </view>
+
+  <!-- High Scores Section -->
+  <view class="highscore-section">
+    <view class="highscore-header">
+      <text class="highscore-title">🏆 排行榜</text>
+      <button class="clear-btn" bindtap="clearScores">🗑 清除</button>
+    </view>
+    <scroll-view scroll-y class="highscore-scroll">
+      <view tt:if="{{highScores.length === 0}}" class="empty-scores">
+        <text>还没有记录，快来一局吧！</text>
+      </view>
+      <view class="score-table" tt:elif="{{highScores.length > 0}}">
+        <view class="score-row score-header">
+          <text class="col-rank">排名</text>
+          <text class="col-name">玩家</text>
+          <text class="col-time">用时</text>
+          <text class="col-grid">网格</text>
+          <text class="col-mode">模式</text>
+        </view>
+        <view 
+          tt:for="{{highScores}}" 
+          tt:key="index"
+          class="score-row {{index < 3 ? 'rank-' + (index + 1) : ''}}"
+          tt:if="{{index < 50}}"
+        >
+          <text class="col-rank">#{{index + 1}}</text>
+          <text class="col-name">{{item.name}}</text>
+          <text class="col-time">{{item.timeString}}</text>
+          <text class="col-grid">{{item.gridSize}}×{{item.gridSize}}</text>
+          <text class="col-mode">{{item.mode === 'numbers' ? '🔢' : '🔤'}}</text>
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+</view>
+
+<!-- Name Entry Modal (shown as overlay when game completes) -->
+<view class="modal-overlay {{showModal ? '' : 'hidden'}}">
+  <view class="modal-content">
+    <text class="modal-title">🎉 恭喜通关！</text>
+    <text class="modal-desc">你成功完成了所有格子！</text>
+    <text class="modal-time">用时：{{finalTime}}</text>
+    <view class="modal-input-group">
+      <text class="modal-label">输入你的名字：</text>
+      <input class="modal-input" type="text" maxlength="20" placeholder="你的名字"
+        value="{{playerName}}" bindinput="onNameInput" bindconfirm="saveScore" />
+    </view>
+    <view class="modal-actions">
+      <button class="btn-save" bindtap="saveScore">保存成绩</button>
+      <button class="btn-skip" bindtap="skipScore">跳过</button>
+    </view>
+  </view>
+</view>

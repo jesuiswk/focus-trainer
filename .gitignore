@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Local high-score database (created by server.js)
+*.db
+
+# Logs and test output
+npm-debug.log*
+coverage/
+
+# Environment and editor files
+.env
+.env.*
+.DS_Store
+.vscode/
+.idea/

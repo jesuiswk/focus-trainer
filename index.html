@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Focus Trainer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <h1>🎯 Focus Trainer</h1>
+
+    <div class="controls">
+      <div class="control-group">
+        <label for="gridSize">Grid Size:</label>
+        <input type="number" id="gridSize" min="2" max="10" value="5">
+      </div>
+      <div class="control-group">
+        <label for="mode">Mode:</label>
+        <select id="mode">
+          <option value="numbers">Numbers</option>
+          <option value="letters">Letters</option>
+        </select>
+      </div>
+      <button id="startBtn">▶ Start</button>
+      <button id="soundToggle" class="sound-toggle">🔊 Sound On</button>
+    </div>
+
+    <div class="status-bar">
+      <div class="status-item">
+        <span>Next:</span>
+        <span id="nextTarget">-</span>
+      </div>
+      <div class="status-item">
+        <span>Timer:</span>
+        <span id="timer">0.0s</span>
+      </div>
+      <div class="status-item">
+        <span>Found:</span>
+        <span id="foundCount">0 / 0</span>
+      </div>
+    </div>
+
+    <!-- Progress bar -->
+    <div id="progressContainer" class="progress-container hidden">
+      <div id="progressBar" class="progress-bar"></div>
+    </div>
+
+    <div id="grid" class="grid"></div>
+
+    <div class="highscore-section">
+      <div class="highscore-header">
+        <h2>🏆 High Scores</h2>
+        <button id="clearScoresBtn" class="clear-btn">🗑 Clear Scores</button>
+      </div>
+      <table id="highscoreTable">
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Name</th>
+            <th>Time</th>
+            <th>Grid</th>
+            <th>Mode</th>
+          </tr>
+        </thead>
+        <tbody id="highscoreBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Name Entry Modal -->
+  <div id="nameModal" class="modal hidden">
+    <div class="modal-content">
+      <h3>🎉 Congratulations!</h3>
+      <p>You completed the grid!</p>
+      <p id="modalTime"></p>
+      <label for="playerName">Enter your name:</label>
+      <input type="text" id="playerName" maxlength="20" placeholder="Your name">
+      <button id="saveScoreBtn">Save Score</button>
+      <button id="skipScoreBtn">Skip</button>
+    </div>
+  </div>
+
+  <script src="game-logic.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
