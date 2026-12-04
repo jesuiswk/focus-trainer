@@ -219,6 +219,15 @@ describe('API /api/runs', () => {
     expect(res.data.map((r) => r.mistakes)).toEqual([2, 0, 0]);
   });
 
+  it('stores the variant and daily date, and ignores malformed ones', async () => {
+    const good = await post({ name: 'Player', time: 30, gridSize: 6, mode: 'letters', variant: 'twocolor', daily: '2026-12-03' });
+    expect(good.data).toMatchObject({ variant: 'twocolor', daily: '2026-12-03' });
+    const bad = await post({ name: 'Player', time: 30, gridSize: 6, mode: 'letters', variant: 'Drop Table', daily: 'tomorrow' });
+    expect(bad.data).toMatchObject({ variant: 'classic', daily: null });
+    const runs = await fetchJson(baseUrl + '/api/runs');
+    expect(runs.data.slice(-2).map((r) => [r.variant, r.daily])).toEqual([['twocolor', '2026-12-03'], ['classic', null]]);
+  });
+
   it('keeps big-grid runs even when many faster small-grid runs exist', async () => {
     for (let i = 0; i < 105; i++) {
       await post({ name: 'Player', time: 1 + i / 100, gridSize: 2, mode: 'numbers' });
@@ -250,7 +259,9 @@ describe('Upgrading a version 1.0 score database', () => {
     try {
       const baseUrl = 'http://127.0.0.1:' + server.port;
       const runs = await fetchJson(baseUrl + '/api/runs');
-      expect(runs.data).toEqual([{ id: 1, time: 9.9, gridSize: 5, mode: 'numbers', date: 1, mistakes: 0 }]);
+      expect(runs.data).toEqual([
+        { id: 1, time: 9.9, gridSize: 5, mode: 'numbers', date: 1, mistakes: 0, variant: 'classic', daily: null },
+      ]);
       const saved = await fetchJson(baseUrl + '/api/scores', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

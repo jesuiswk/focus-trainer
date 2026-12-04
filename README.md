@@ -11,7 +11,15 @@ The game presents a grid of randomly shuffled numbers (1, 2, 3, ...) or letters 
 - **Numbers Mode** 🔢 — Tap 1, then 2, then 3... all the way through the grid
 - **Letters Mode** 🔤 — Tap A, B, C... Z, then AA, AB... on grids bigger than 5×5
 - **Grid Size** — 3×3 up to 10×10
-- **Personal Bests** — One best time per grid size and mode, shown on the size buttons and in the menu
+- **Variants** — 🎯 Classic, 🔁 Reverse (count down), 🎨 Two-colour (alternate red 1, blue 1, red 2…),
+  🔀 Shuffle (the tiles move after every correct tap)
+- **Personal Bests** — One best time per grid size, mode and variant, shown on the size buttons and in the menu
+- **Medals and ranks** — Beat target times for 🥉 Bronze, 🥈 Silver, 🥇 Gold and 💎 Diamond on every grid;
+  medal points raise your rank from Novice to Legend. Targets scale with grid size, letters and variant
+  (`MEDALS` and the factors in `public/game-logic.js`)
+- **Daily puzzle** — One grid a day, the same size, variant and layout for everyone (seeded by the date).
+  It counts days played, never a streak, so a missed day costs nothing
+- **Your trend** — A chart of your last 30 runs on the selected grid, with the medal targets marked
 
 ## Features
 
@@ -82,8 +90,8 @@ npm run test:watch   # re-run on every change
 
 | Test File | Tests | What It Covers |
 |-----------|-------|----------------|
-| `tests/game-logic.test.js` | 33 | shuffling, grid values (incl. AA, AB letters), times and penalties, per-tile stats, personal bests |
-| `tests/server.test.js` | 15 | `/api/scores` and `/api/runs`, validation, ordering, mistakes, upgrading a 1.0 database, serving the page, not exposing server files |
+| `tests/game-logic.test.js` | 46 | shuffling (incl. seeded), grid values and variants, times and penalties, personal bests, medals, ranks, daily puzzle |
+| `tests/server.test.js` | 16 | `/api/scores` and `/api/runs`, validation, ordering, mistakes, variants and daily dates, upgrading a 1.0 database, serving the page, not exposing server files |
 
 ## 📡 API Endpoints
 
@@ -91,13 +99,13 @@ npm run test:watch   # re-run on every change
 |--------|----------|-------------|
 | `GET` | `/api/scores` | Returns top 100 high scores (sorted by time ascending) |
 | `GET` | `/api/runs` | Returns every run (latest 5000, oldest first), used for personal bests |
-| `POST` | `/api/scores` | Save a new score (requires `name`, `time`, `gridSize`, `mode`; optional `mistakes`) |
+| `POST` | `/api/scores` | Save a new score (requires `name`, `time`, `gridSize`, `mode`; optional `mistakes`, `variant`, `daily`) |
 | `DELETE` | `/api/scores` | Clear all high scores |
 
 The server only listens on `127.0.0.1`, so other computers on the network can't reach it.
 
 If the page can't reach the server (no `/api/runs`), the game keeps scores in the browser's local storage instead.
-Score databases from version 1.0 are upgraded automatically (a `mistakes` column is added).
+Older score databases are upgraded automatically (the `mistakes`, `variant` and `daily` columns are added).
 
 ## 🚂 Releasing on Steam
 

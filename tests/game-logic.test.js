@@ -6,6 +6,8 @@ import { describe, it, expect } from 'vitest';
 import {
   shuffle, generateValues, formatTime, escapeHtml, CELL_COLORS, GRID_SIZES, PENALTY_SECONDS,
   letterLabel, roundTime, finalTime, runStats, recordKey, bestTimes, compareToBest,
+  VARIANTS, MEDALS, RANKS, hashString, seededRandom, generateSequence, runsFor, medalTarget, medalFor,
+  nextMedal, totalPoints, rankFor, localDateString, dailyChallenge, dailyResult, daysPlayed,
 } from '../public/game-logic.js';
 
 describe('shuffle()', () => {
@@ -212,5 +214,132 @@ describe('personal bests', () => {
     expect(compareToBest(9.2, 10)).toEqual({ isFirst: false, isNewBest: true, delta: -0.8 });
     expect(compareToBest(10, 10)).toEqual({ isFirst: false, isNewBest: false, delta: 0 });
     expect(compareToBest(11.5, 10)).toEqual({ isFirst: false, isNewBest: false, delta: 1.5 });
+  });
+
+  it('keeps variants apart and leaves daily-puzzle runs out of the records', () => {
+    const bests = bestTimes([
+      { time: 10, gridSize: 5, mode: 'numbers', variant: 'classic' },
+      { time: 30, gridSize: 5, mode: 'numbers', variant: 'twocolor' },
+      { time: 5, gridSize: 5, mode: 'numbers', variant: 'classic', daily: '2026-12-03' },
+    ]);
+    expect(bests[recordKey('numbers', 5)]).toEqual({ time: 10, count: 1 });
+    expect(bests[recordKey('numbers', 5, 'twocolor')]).toEqual({ time: 30, count: 1 });
+    expect(runsFor([{ time: 1, gridSize: 5, mode: 'numbers' }], 'numbers', 5, 'classic')).toHaveLength(1);
+  });
+});
+
+describe('generateSequence()', () => {
+  const keysOf = (tiles) => tiles.map((t) => t.key);
+
+  it('classic and shuffle count up; reverse counts down', () => {
+    expect(keysOf(generateSequence(2, 'numbers', 'classic'))).toEqual(['1', '2', '3', '4']);
+    expect(keysOf(generateSequence(2, 'letters', 'shuffle'))).toEqual(['A', 'B', 'C', 'D']);
+    expect(keysOf(generateSequence(2, 'numbers', 'reverse'))).toEqual(['4', '3', '2', '1']);
+  });
+
+  it('two-colour alternates red and blue runs, red getting the extra tile on odd grids', () => {
+    const tiles = generateSequence(3, 'numbers', 'twocolor');
+    expect(tiles).toHaveLength(9);
+    expect(tiles.map((t) => t.tone + t.label).join(' ')).toBe('a1 b1 a2 b2 a3 b3 a4 b4 a5');
+  });
+
+  it('gives every tile a unique key in every variant and size', () => {
+    for (const variant of VARIANTS) {
+      for (const mode of ['numbers', 'letters']) {
+        for (const size of GRID_SIZES) {
+          const keys = keysOf(generateSequence(size, mode, variant));
+          expect(keys).toHaveLength(size * size);
+          expect(new Set(keys).size).toBe(keys.length);
+        }
+      }
+    }
+  });
+});
+
+describe('seeded randomness', () => {
+  it('repeats exactly for the same seed', () => {
+    const a = seededRandom(hashString('2026-12-03'));
+    const b = seededRandom(hashString('2026-12-03'));
+    const seqA = Array.from({ length: 5 }, a);
+    expect(Array.from({ length: 5 }, b)).toEqual(seqA);
+    for (const v of seqA) expect(v >= 0 && v < 1).toBe(true);
+    expect(hashString('2026-12-03')).not.toBe(hashString('2026-12-04'));
+  });
+
+  it('shuffles the same way for the same seed', () => {
+    const input = Array.from({ length: 25 }, (_, i) => i);
+    expect(shuffle(input, seededRandom(42))).toEqual(shuffle(input, seededRandom(42)));
+  });
+});
+
+describe('medals and ranks', () => {
+  it('orders the targets: Diamond fastest, Bronze slowest', () => {
+    for (const size of GRID_SIZES) {
+      const targets = MEDALS.map((m) => medalTarget(m.id, size, 'numbers', 'classic'));
+      for (let i = 1; i < targets.length; i++) expect(targets[i]).toBeGreaterThan(targets[i - 1]);
+    }
+  });
+
+  it('gives bigger grids, letters and harder variants more time', () => {
+    expect(medalTarget('gold', 6, 'numbers', 'classic')).toBeGreaterThan(medalTarget('gold', 5, 'numbers', 'classic'));
+    expect(medalTarget('gold', 5, 'letters', 'classic')).toBeGreaterThan(medalTarget('gold', 5, 'numbers', 'classic'));
+    expect(medalTarget('gold', 5, 'numbers', 'twocolor')).toBeGreaterThan(medalTarget('gold', 5, 'numbers', 'classic'));
+  });
+
+  it('awards the best medal a time reaches, and points to the next one', () => {
+    const gold = medalTarget('gold', 5, 'numbers', 'classic');
+    expect(medalFor(gold, 5, 'numbers', 'classic').id).toBe('gold');
+    expect(medalFor(gold + 0.1, 5, 'numbers', 'classic').id).toBe('silver');
+    expect(medalFor(9999, 5, 'numbers', 'classic')).toBeNull();
+    expect(medalFor(null, 5, 'numbers', 'classic')).toBeNull();
+
+    const next = nextMedal(gold + 1, 5, 'numbers', 'classic');
+    expect(next.medal.id).toBe('gold');
+    expect(next.toGo).toBe(1);
+    expect(nextMedal(null, 5, 'numbers', 'classic').medal.id).toBe('bronze');
+    expect(nextMedal(0.1, 5, 'numbers', 'classic')).toBeNull();
+  });
+
+  it('adds medal points over every record and maps them to a rank', () => {
+    const gold5 = medalTarget('gold', 5, 'numbers', 'classic');
+    const bronze4 = medalTarget('bronze', 4, 'letters', 'reverse');
+    const bests = bestTimes([
+      { time: gold5, gridSize: 5, mode: 'numbers' },
+      { time: bronze4, gridSize: 4, mode: 'letters', variant: 'reverse' },
+      { time: 9999, gridSize: 6, mode: 'numbers' },
+    ]);
+    expect(totalPoints(bests)).toBe(3 + 1);
+    expect(rankFor(0)).toMatchObject({ name: RANKS[0].name, index: 0, next: { name: RANKS[1].name } });
+    expect(rankFor(RANKS[2].at).index).toBe(2);
+    expect(rankFor(100000).next).toBeNull();
+  });
+});
+
+describe('daily puzzle', () => {
+  it('formats local dates as YYYY-MM-DD', () => {
+    expect(localDateString(new Date(2026, 0, 5))).toBe('2026-01-05');
+    expect(localDateString(new Date(2026, 11, 31))).toBe('2026-12-31');
+  });
+
+  it('is the same for everyone on a day and changes between days', () => {
+    const today = dailyChallenge('2026-12-03');
+    expect(dailyChallenge('2026-12-03')).toEqual(today);
+    expect(GRID_SIZES).toContain(today.size);
+    expect(VARIANTS).toContain(today.variant);
+    expect(['numbers', 'letters']).toContain(today.mode);
+    const week = ['04', '05', '06', '07', '08', '09', '10'].map((d) => JSON.stringify(dailyChallenge('2026-12-' + d)));
+    expect(new Set(week).size).toBeGreaterThan(1);
+  });
+
+  it('tracks today’s best and counts days played, never a streak', () => {
+    const runs = [
+      { time: 20, daily: '2026-12-01' },
+      { time: 18, daily: '2026-12-03' },
+      { time: 15, daily: '2026-12-03' },
+      { time: 9, gridSize: 5, mode: 'numbers' },
+    ];
+    expect(dailyResult(runs, '2026-12-03')).toEqual({ time: 15, count: 2 });
+    expect(dailyResult(runs, '2026-12-02')).toBeNull();
+    expect(daysPlayed(runs)).toBe(2);
   });
 });

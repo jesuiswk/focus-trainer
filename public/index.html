@@ -16,28 +16,54 @@
     <header class="brand">
       <h1>🎯 Focus Trainer</h1>
       <p class="tagline">Tap the tiles in order, as fast as you can.</p>
+      <div class="rank" id="rankBox">
+        <div class="rank-line">
+          <span id="rankName" class="rank-name">⭐ Novice</span>
+          <span id="rankPoints" class="rank-points">0 pts</span>
+        </div>
+        <div class="rank-bar" role="progressbar" id="rankBarTrack" aria-label="Progress to next rank"
+             aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="rankBar"></div></div>
+        <div id="rankNext" class="rank-next"></div>
+      </div>
     </header>
+
+    <section class="panel daily">
+      <div class="daily-text">
+        <h2>📅 Daily puzzle</h2>
+        <p id="dailyDesc" class="daily-desc"></p>
+        <p id="dailyStatus" class="daily-status"></p>
+      </div>
+      <button type="button" id="dailyBtn" class="primary daily-btn">▶ Play</button>
+    </section>
 
     <section class="panel setup">
       <div class="seg" role="radiogroup" aria-label="Mode">
         <button type="button" role="radio" data-mode="numbers" aria-checked="true">🔢 Numbers</button>
         <button type="button" role="radio" data-mode="letters" aria-checked="false">🔤 Letters</button>
       </div>
+      <div id="variantPicker" class="variants" role="radiogroup" aria-label="Variant"></div>
+      <p id="variantDesc" class="variant-desc"></p>
       <div id="sizePicker" class="sizes" role="radiogroup" aria-label="Grid size"></div>
       <button type="button" id="playBtn" class="primary big">▶ Play</button>
     </section>
 
     <section class="panel records">
       <div class="records-head">
-        <h2>🏆 Your best times</h2>
+        <h2 id="recordsTitle">🏆 Your best times</h2>
         <button type="button" id="clearScoresBtn" class="ghost small">Clear</button>
       </div>
+      <p class="records-sub">Beat a target time to earn 🥉 🥈 🥇 💎 medals. Medals raise your rank.</p>
       <table id="recordsTable">
         <thead>
-          <tr><th>Grid</th><th>Best</th><th>Per tile</th><th>Runs</th></tr>
+          <tr><th>Grid</th><th>Best</th><th>Medal</th><th>Next goal</th></tr>
         </thead>
         <tbody id="recordsBody"></tbody>
       </table>
+      <div class="trend">
+        <h3 id="trendTitle">Your last runs</h3>
+        <p class="trend-sub">Seconds per run, lower is faster</p>
+        <div id="trendChart" class="trend-chart"></div>
+      </div>
     </section>
 
     <footer class="menu-footer">
@@ -70,6 +96,9 @@
         <h2 id="resultsTitle">5×5 Numbers</h2>
         <div id="resultTime" class="result-time">0.0s</div>
         <div id="resultDelta" class="result-delta"></div>
+        <div id="resultMedal" class="result-medal hidden"></div>
+        <div id="resultGoal" class="result-goal"></div>
+        <div id="rankUp" class="rank-up hidden"></div>
         <dl class="result-stats">
           <div><dt>Per tile</dt><dd id="resultPerCell">-</dd></div>
           <div><dt>Accuracy</dt><dd id="resultAccuracy">-</dd></div>

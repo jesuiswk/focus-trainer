@@ -12,6 +12,8 @@
 }
 
 html {
+  /* Behind the gradient: long menus never show white past the first screen. */
+  background: #1f1b45;
   /* No double-tap zoom: fast taps on the grid must never zoom the page. */
   touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
@@ -521,6 +523,206 @@ button:focus-visible,
   flex-direction: column;
   gap: 8px;
   margin-bottom: 10px;
+}
+
+/* ---------- Rank ---------- */
+.rank {
+  max-width: 360px;
+  margin: 12px auto 0;
+  text-align: left;
+}
+
+.rank-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+
+.rank-name { font-weight: 800; color: var(--accent); }
+.rank-points { font-size: 0.85rem; color: #bbb; font-variant-numeric: tabular-nums; }
+
+.rank-bar {
+  height: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+#rankBar {
+  height: 100%;
+  width: 3%;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+  border-radius: 4px;
+  transition: width 0.4s ease-out;
+}
+
+.rank-next { margin-top: 4px; font-size: 0.8rem; color: #999; }
+
+/* ---------- Daily puzzle ---------- */
+.daily {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-color: rgba(255, 210, 0, 0.3);
+  background: linear-gradient(135deg, rgba(247, 151, 30, 0.12), rgba(255, 255, 255, 0.04));
+}
+
+.daily-text { flex: 1; min-width: 0; }
+.daily-text h2 { font-size: 1.05rem; }
+.daily-desc { font-weight: 600; margin-top: 2px; }
+.daily-status { font-size: 0.8rem; color: #aaa; margin-top: 2px; }
+
+.daily-btn {
+  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 0 18px;
+  font-size: 1rem;
+}
+
+/* ---------- Variants ---------- */
+.variants {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.variant-btn {
+  min-height: 44px;
+  padding: 4px 2px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.variant-btn[aria-checked="true"] {
+  border-color: var(--accent-2);
+  background: rgba(247, 151, 30, 0.16);
+}
+
+.variant-desc {
+  margin: 8px 2px 12px;
+  font-size: 0.85rem;
+  color: #aaa;
+  min-height: 1.2em;
+}
+
+/* Two-colour tiles: red and blue; the blue run also gets a dashed border, so colour is never the only cue. */
+.grid-cell.tone-a {
+  color: #ff6b6b;
+  background: rgba(255, 82, 82, 0.14);
+  border-color: rgba(255, 82, 82, 0.55);
+}
+
+.grid-cell.tone-b {
+  color: #74b3ff;
+  background: rgba(68, 138, 255, 0.14);
+  border-color: rgba(68, 138, 255, 0.7);
+  border-style: dashed;
+}
+
+#nextTarget.tone-a { color: #ff6b6b; }
+#nextTarget.tone-b { color: #74b3ff; text-decoration: underline dashed; text-underline-offset: 4px; }
+
+.grid-cell.moved { animation: moved 0.2s ease-out; }
+
+@keyframes moved {
+  from { opacity: 0.3; transform: scale(0.9); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Records ---------- */
+.records-sub { font-size: 0.8rem; color: #999; margin-bottom: 6px; }
+
+.trend { margin-top: 16px; }
+.trend h3 { font-size: 0.95rem; }
+.trend-sub { font-size: 0.75rem; color: #999; margin-bottom: 6px; }
+
+.trend-chart {
+  position: relative;
+  touch-action: pan-y;
+}
+
+.trend-empty { color: #777; font-size: 0.9rem; padding: 0.75rem 0; text-align: center; }
+
+.trend-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.trend-svg .grid-line { stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; }
+.trend-svg .axis-label { fill: #888; font-size: 10px; font-variant-numeric: tabular-nums; }
+.trend-svg .target-line { stroke-width: 1; stroke-dasharray: 4 3; opacity: 0.75; }
+.trend-svg .target-diamond { stroke: #7fdbff; }
+.trend-svg .target-gold { stroke: #ffd200; }
+.trend-svg .target-silver { stroke: #c0c0c0; }
+.trend-svg .target-bronze { stroke: #cd7f32; }
+.trend-svg .target-label { fill: #bbb; font-size: 10px; font-variant-numeric: tabular-nums; }
+
+.trend-svg .trend-line {
+  fill: none;
+  stroke: #4fc3f7;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.trend-svg .trend-dot { fill: #4fc3f7; stroke: #232046; stroke-width: 2; }
+.trend-svg .trend-dot.best { fill: var(--accent); }
+.trend-svg .best-label { fill: #ddd; font-size: 10px; font-weight: 700; }
+.trend-svg .crosshair { stroke: rgba(255, 255, 255, 0.35); stroke-width: 1; }
+.trend-svg .hover-ring { fill: none; stroke: #fff; stroke-width: 2; }
+.trend-svg .hit { fill: transparent; cursor: crosshair; }
+.trend-svg .hidden-mark { display: none; }
+
+.trend-tip {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 6px 10px;
+  background: #0f0c29;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+  text-align: center;
+}
+
+.trend-tip span { display: block; color: #aaa; font-size: 0.72rem; }
+
+/* ---------- Results extras ---------- */
+.result-medal {
+  margin: -6px 0 10px;
+  font-weight: 800;
+  color: var(--accent);
+  animation: badge-pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.result-goal {
+  margin: -4px 0 12px;
+  font-size: 0.9rem;
+  color: #ddd;
+}
+
+.rank-up {
+  margin: -4px 0 12px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255, 210, 0, 0.12);
+  color: var(--accent);
+  font-weight: 800;
+  animation: badge-pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@media (max-width: 380px) {
+  .variant-btn { font-size: 0.74rem; }
+  .daily { flex-wrap: wrap; }
+  .daily-btn { width: 100%; }
 }
 
 /* ---------- Landscape phones: HUD in a side column, board gets the full height ---------- */

@@ -35,13 +35,22 @@ async function startServer(options) {
     'gridSize INTEGER NOT NULL,' +
     'mode TEXT NOT NULL,' +
     'date INTEGER NOT NULL,' +
-    'mistakes INTEGER NOT NULL DEFAULT 0)'
+    'mistakes INTEGER NOT NULL DEFAULT 0,' +
+    "variant TEXT NOT NULL DEFAULT 'classic'," +
+    'daily TEXT)'
   );
-  // Databases from version 1.0 have no mistakes column yet.
+  // Older databases are missing the newer columns: add them, keeping every score.
+  const ADDED_COLUMNS = {
+    mistakes: 'INTEGER NOT NULL DEFAULT 0',
+    variant: "TEXT NOT NULL DEFAULT 'classic'",
+    daily: 'TEXT'
+  };
   const columns = db.exec('PRAGMA table_info(highscores)')[0].values.map(function(row) { return row[1]; });
-  if (columns.indexOf('mistakes') === -1) {
-    db.run('ALTER TABLE highscores ADD COLUMN mistakes INTEGER NOT NULL DEFAULT 0');
-  }
+  Object.keys(ADDED_COLUMNS).forEach(function(name) {
+    if (columns.indexOf(name) === -1) {
+      db.run('ALTER TABLE highscores ADD COLUMN ' + name + ' ' + ADDED_COLUMNS[name]);
+    }
+  });
   saveDb();
 
   function selectAll(sql) {
@@ -75,7 +84,8 @@ async function startServer(options) {
   app.get('/api/runs', function(req, res) {
     try {
       const rows = selectAll(
-        'SELECT id, time, gridSize, mode, date, mistakes FROM highscores ORDER BY date DESC, id DESC LIMIT 5000'
+        'SELECT id, time, gridSize, mode, date, mistakes, variant, daily FROM highscores ' +
+        'ORDER BY date DESC, id DESC LIMIT 5000'
       );
       res.json(rows.reverse());
     } catch (err) {
@@ -92,13 +102,16 @@ async function startServer(options) {
       const date = Date.now();
       const roundedTime = parseFloat(parseFloat(body.time).toFixed(1));
       const mistakes = Number.isInteger(body.mistakes) && body.mistakes > 0 ? body.mistakes : 0;
-      db.run('INSERT INTO highscores (name, time, gridSize, mode, date, mistakes) VALUES (?, ?, ?, ?, ?, ?)',
-        [body.name, roundedTime, body.gridSize, body.mode, date, mistakes]);
+      const variant = typeof body.variant === 'string' && /^[a-z]{1,16}$/.test(body.variant) ? body.variant : 'classic';
+      const daily = typeof body.daily === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.daily) ? body.daily : null;
+      db.run('INSERT INTO highscores (name, time, gridSize, mode, date, mistakes, variant, daily) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [body.name, roundedTime, body.gridSize, body.mode, date, mistakes, variant, daily]);
       const id = db.exec('SELECT last_insert_rowid() as id')[0].values[0][0];
       saveDb();
       res.json({
         id: id, name: body.name, time: roundedTime, gridSize: body.gridSize, mode: body.mode,
-        date: date, mistakes: mistakes
+        date: date, mistakes: mistakes, variant: variant, daily: daily
       });
     } catch (err) {
       res.status(500).json({ error: 'Failed to save score' });

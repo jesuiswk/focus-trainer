@@ -61,7 +61,7 @@ function loadSettings() {
 function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
-      mode: game.mode, size: game.size, sound: soundEnabled
+      mode: game.mode, size: game.size, variant: game.variant, sound: soundEnabled
     }));
   } catch (e) {}
 }
@@ -109,7 +109,8 @@ var store = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name: 'Player', time: run.time, gridSize: run.gridSize, mode: run.mode, mistakes: run.mistakes
+        name: 'Player', time: run.time, gridSize: run.gridSize, mode: run.mode,
+        mistakes: run.mistakes, variant: run.variant, daily: run.daily
       })
     }).then(function(res) {
       if (!res.ok) throw new Error('Save failed');
@@ -150,26 +151,38 @@ function writeLocalRuns(runs) {
   } catch (e) {}
 }
 
-function bestFor(mode, size) {
-  var entry = bestTimes(store.runs)[recordKey(mode, size)];
+function bestFor(mode, size, variant) {
+  var entry = bestTimes(store.runs)[recordKey(mode, size, variant)];
   return entry ? entry.time : null;
+}
+
+function currentRank() {
+  return rankFor(totalPoints(bestTimes(store.runs)));
 }
 
 // ---------- State ----------
 var COUNTDOWN_STEP_MS = 450;
+var TREND_RUNS = 30;
 
 var game = {
   size: 5,
   mode: 'numbers',
-  values: [],
+  variant: 'classic',
+  daily: null,     // today's challenge while playing the daily puzzle
+  order: [],       // tiles in the order they must be tapped
   index: 0,
   mistakes: 0,
   startTime: 0,
   timerId: null,
   running: false,
   finished: false,
-  pending: []   // countdown timeouts, cleared when a run is abandoned
+  pending: []      // countdown timeouts, cleared when a run is abandoned
 };
+
+// The grid currently in play: the menu choice, or the daily puzzle.
+function playing() {
+  return game.daily || { size: game.size, mode: game.mode, variant: game.variant };
+}
 
 // ---------- DOM refs ----------
 var $ = function(id) { return document.getElementById(id); };
@@ -177,6 +190,7 @@ var menuEl = $('menu');
 var playEl = $('play');
 var gridEl = $('grid');
 var sizePickerEl = $('sizePicker');
+var variantPickerEl = $('variantPicker');
 var modeButtons = document.querySelectorAll('[data-mode]');
 var playBtn = $('playBtn');
 var recordsBody = $('recordsBody');
@@ -189,10 +203,54 @@ var progressBarEl = $('progressBar');
 var countdownEl = $('countdown');
 var resultsEl = $('results');
 var retryBtn = $('retryBtn');
+var trendChartEl = $('trendChart');
 
-// ---------- Menu ----------
+// ---------- Text helpers ----------
 function modeName(mode) {
   return mode === 'numbers' ? 'Numbers' : 'Letters';
+}
+
+function describe(config) {
+  return config.size + '×' + config.size + ' ' + modeName(config.mode) + ' · ' + VARIANT_INFO[config.variant].name;
+}
+
+function medalIcon(medal) {
+  return medal ? medal.icon : '';
+}
+
+function goalText(best, config) {
+  var next = nextMedal(best, config.size, config.mode, config.variant);
+  if (!next) return 'All medals won';
+  return next.medal.icon + ' ' + formatTime(next.target);
+}
+
+// ---------- Menu ----------
+function renderRank() {
+  var rank = currentRank();
+  $('rankName').textContent = '⭐ ' + rank.name;
+  $('rankPoints').textContent = rank.points + (rank.points === 1 ? ' pt' : ' pts');
+  var pct = 100;
+  if (rank.next) {
+    pct = ((rank.points - rank.floor) / (rank.next.at - rank.floor)) * 100;
+    var left = rank.next.at - rank.points;
+    $('rankNext').textContent = left + ' more medal point' + (left === 1 ? '' : 's') + ' to ' + rank.next.name;
+  } else {
+    $('rankNext').textContent = 'Top rank reached';
+  }
+  $('rankBar').style.width = Math.max(3, pct) + '%';
+  $('rankBarTrack').setAttribute('aria-valuenow', String(Math.round(pct)));
+}
+
+function renderDaily() {
+  var today = dailyChallenge(localDateString());
+  var result = dailyResult(store.runs, today.date);
+  var days = daysPlayed(store.runs);
+  $('dailyDesc').textContent = describe(today);
+  $('dailyStatus').textContent = result
+    ? 'Today: ' + formatTime(result.time) + ' after ' + result.count + (result.count === 1 ? ' try' : ' tries') +
+      ' · ' + days + (days === 1 ? ' day' : ' days') + ' played'
+    : 'Same grid for everyone today' + (days ? ' · ' + days + (days === 1 ? ' day' : ' days') + ' played' : '');
+  $('dailyBtn').textContent = result ? '↻ Again' : '▶ Play';
 }
 
 function renderModeButtons() {
@@ -201,11 +259,32 @@ function renderModeButtons() {
   });
 }
 
+function renderVariantPicker() {
+  variantPickerEl.innerHTML = '';
+  VARIANTS.forEach(function(variant) {
+    var info = VARIANT_INFO[variant];
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'variant-btn';
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(variant === game.variant));
+    btn.textContent = info.icon + ' ' + info.name;
+    btn.addEventListener('click', function() {
+      game.variant = variant;
+      saveSettings();
+      renderMenu();
+    });
+    variantPickerEl.appendChild(btn);
+  });
+  $('variantDesc').textContent = VARIANT_INFO[game.variant].desc;
+}
+
 function renderSizePicker() {
   var bests = bestTimes(store.runs);
   sizePickerEl.innerHTML = '';
   GRID_SIZES.forEach(function(size) {
-    var entry = bests[recordKey(game.mode, size)];
+    var entry = bests[recordKey(game.mode, size, game.variant)];
+    var medal = entry ? medalFor(entry.time, size, game.mode, game.variant) : null;
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'size-btn' + (entry ? '' : ' unplayed');
@@ -213,7 +292,7 @@ function renderSizePicker() {
     btn.setAttribute('aria-checked', String(size === game.size));
     btn.innerHTML =
       '<span class="size-label">' + size + '×' + size + '</span>' +
-      '<span class="size-best">' + (entry ? formatTime(entry.time) : 'new') + '</span>';
+      '<span class="size-best">' + (entry ? medalIcon(medal) + ' ' + formatTime(entry.time) : 'new') + '</span>';
     btn.addEventListener('click', function() {
       game.size = size;
       saveSettings();
@@ -226,39 +305,164 @@ function renderSizePicker() {
 
 function renderRecords() {
   var bests = bestTimes(store.runs);
-  var rows = GRID_SIZES.filter(function(size) { return bests[recordKey(game.mode, size)]; });
+  var config = { mode: game.mode, variant: game.variant };
+  $('recordsTitle').textContent = '🏆 ' + VARIANT_INFO[game.variant].name + ' · ' + modeName(game.mode);
+  var rows = GRID_SIZES.filter(function(size) { return bests[recordKey(game.mode, size, game.variant)]; });
   recordsBody.innerHTML = '';
   if (rows.length === 0) {
-    recordsBody.innerHTML = '<tr><td colspan="4" class="empty">No ' + modeName(game.mode).toLowerCase() +
-      ' runs yet. Play a round!</td></tr>';
+    recordsBody.innerHTML = '<tr><td colspan="4" class="empty">No runs here yet. Play a round!</td></tr>';
     return;
   }
   rows.forEach(function(size) {
-    var entry = bests[recordKey(game.mode, size)];
+    var entry = bests[recordKey(game.mode, size, game.variant)];
+    var medal = medalFor(entry.time, size, game.mode, game.variant);
+    config.size = size;
     var tr = document.createElement('tr');
     if (size === game.size) tr.className = 'current';
     tr.innerHTML =
       '<td>' + size + '×' + size + '</td>' +
       '<td class="best">' + formatTime(entry.time) + '</td>' +
-      '<td>' + (entry.time / (size * size)).toFixed(2) + 's</td>' +
-      '<td>' + entry.count + '</td>';
+      '<td>' + (medal ? medal.icon + ' ' + medal.name : '—') + '</td>' +
+      '<td>' + goalText(entry.time, config) + '</td>';
     recordsBody.appendChild(tr);
   });
 }
 
 function renderMenu() {
+  renderRank();
+  renderDaily();
   renderModeButtons();
+  renderVariantPicker();
   renderSizePicker();
   renderRecords();
+  renderTrend();
 }
 
 function renderSoundButton() {
   soundToggleBtn.textContent = soundEnabled ? '🔊 Sound on' : '🔇 Sound off';
 }
 
+// ---------- Trend chart (SVG) ----------
+// One series (your times, oldest to newest) with the medal targets as labelled reference lines.
+var SVG_NS = 'http://www.w3.org/2000/svg';
+
+function svg(tag, attrs, parent) {
+  var el = document.createElementNS(SVG_NS, tag);
+  Object.keys(attrs).forEach(function(k) { el.setAttribute(k, attrs[k]); });
+  if (parent) parent.appendChild(el);
+  return el;
+}
+
+function renderTrend() {
+  var config = { size: game.size, mode: game.mode, variant: game.variant };
+  var allRuns = runsFor(store.runs, config.mode, config.size, config.variant);
+  var runs = allRuns.slice(-TREND_RUNS);
+  var firstNumber = allRuns.length - runs.length + 1;
+  $('trendTitle').textContent = 'Your last runs · ' + describe(config);
+  trendChartEl.innerHTML = '';
+
+  if (runs.length < 2) {
+    trendChartEl.innerHTML = '<p class="trend-empty">Play this grid ' +
+      (runs.length ? 'once more' : 'twice') + ' to see your trend.</p>';
+    return;
+  }
+
+  var times = runs.map(function(r) { return Number(r.time); });
+  var best = Math.min.apply(null, times);
+  var worst = Math.max.apply(null, times);
+  var next = nextMedal(best, config.size, config.mode, config.variant);
+  var lo = Math.min(best, next ? next.target : best);
+  var span = Math.max(worst - lo, 1);
+  var yMin = Math.max(0, lo - span * 0.15);
+  var yMax = worst + span * 0.12;
+
+  var W = 340, H = 170, L = 38, R = 64, T = 10, B = 22;
+  var x = function(i) { return L + (runs.length === 1 ? 0 : (i / (runs.length - 1)) * (W - L - R)); };
+  var y = function(t) { return T + (1 - (t - yMin) / (yMax - yMin)) * (H - T - B); };
+
+  var root = svg('svg', {
+    viewBox: '0 0 ' + W + ' ' + H, class: 'trend-svg', role: 'img',
+    'aria-label': runs.length + ' runs at ' + describe(config) + ': latest ' + formatTime(times[times.length - 1]) +
+      ', best ' + formatTime(best) + ', first ' + formatTime(times[0]) + '.'
+  });
+
+  // Gridlines: solid hairlines at round steps (1, 2, 5, 10, ...), recessive.
+  var raw = (yMax - yMin) / 4;
+  var magnitude = Math.pow(10, Math.floor(Math.log10(raw)));
+  var step = [1, 2, 5, 10].map(function(m) { return m * magnitude; }).filter(function(s) { return s >= raw; })[0];
+  for (var tv = Math.ceil(yMin / step) * step; tv <= yMax; tv += step) {
+    svg('line', { x1: L, x2: W - R, y1: y(tv), y2: y(tv), class: 'grid-line' }, root);
+    var label = svg('text', { x: L - 6, y: y(tv) + 4, class: 'axis-label', 'text-anchor': 'end' }, root);
+    label.textContent = (step < 1 ? tv.toFixed(1) : Math.round(tv)) + 's';
+  }
+
+  // Medal targets inside the visible range, labelled on the right.
+  MEDALS.forEach(function(medal) {
+    var target = medalTarget(medal.id, config.size, config.mode, config.variant);
+    if (target < yMin || target > yMax) return;
+    svg('line', { x1: L, x2: W - R, y1: y(target), y2: y(target), class: 'target-line target-' + medal.id }, root);
+    var t = svg('text', { x: W - R + 6, y: y(target) + 4, class: 'target-label' }, root);
+    t.textContent = medal.icon + ' ' + formatTime(target);
+  });
+
+  // The series: a 2px line with 8px dots; the best run is the only point with a value label.
+  var points = times.map(function(t, i) { return x(i) + ',' + y(t); }).join(' ');
+  svg('polyline', { points: points, class: 'trend-line' }, root);
+  var bestIndex = times.lastIndexOf(best);
+  times.forEach(function(t, i) {
+    svg('circle', { cx: x(i), cy: y(t), r: i === bestIndex ? 5 : 4, class: i === bestIndex ? 'trend-dot best' : 'trend-dot' }, root);
+  });
+  var bestLabel = svg('text', {
+    x: x(bestIndex), y: y(best) + 18, class: 'best-label',
+    'text-anchor': bestIndex === 0 ? 'start' : bestIndex === times.length - 1 ? 'end' : 'middle'
+  }, root);
+  bestLabel.textContent = 'best ' + formatTime(best);
+
+  // Hover: a crosshair snaps to the nearest run and a tooltip shows it.
+  var cross = svg('line', { x1: 0, x2: 0, y1: T, y2: H - B, class: 'crosshair hidden-mark' }, root);
+  var ring = svg('circle', { cx: 0, cy: 0, r: 7, class: 'hover-ring hidden-mark' }, root);
+  var hit = svg('rect', { x: L - 8, y: 0, width: W - L - R + 16, height: H, class: 'hit' }, root);
+  var tip = document.createElement('div');
+  tip.className = 'trend-tip hidden';
+  trendChartEl.appendChild(root);
+  trendChartEl.appendChild(tip);
+
+  function show(evt) {
+    var box = root.getBoundingClientRect();
+    var px = ((evt.clientX - box.left) / box.width) * W;
+    var i = Math.round(((px - L) / (W - L - R)) * (runs.length - 1));
+    i = Math.max(0, Math.min(runs.length - 1, i));
+    cross.setAttribute('x1', x(i));
+    cross.setAttribute('x2', x(i));
+    ring.setAttribute('cx', x(i));
+    ring.setAttribute('cy', y(times[i]));
+    cross.classList.remove('hidden-mark');
+    ring.classList.remove('hidden-mark');
+    var run = runs[i];
+    var when = run.date ? new Date(Number(run.date)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+    var medal = medalFor(times[i], config.size, config.mode, config.variant);
+    tip.innerHTML = '<strong>' + formatTime(times[i]) + '</strong> ' + (medal ? medal.icon : '') +
+      '<span>Run ' + (firstNumber + i) + (when ? ' · ' + escapeHtml(when) : '') +
+      (run.mistakes ? ' · ' + run.mistakes + ' mistake' + (run.mistakes === 1 ? '' : 's') : '') + '</span>';
+    tip.classList.remove('hidden');
+    var left = (x(i) / W) * box.width;
+    tip.style.left = Math.min(Math.max(left, 60), box.width - 60) + 'px';
+    tip.style.top = (y(times[i]) / H) * box.height - 8 + 'px';
+  }
+  function hide() {
+    cross.classList.add('hidden-mark');
+    ring.classList.add('hidden-mark');
+    tip.classList.add('hidden');
+  }
+  hit.addEventListener('pointermove', show);
+  hit.addEventListener('pointerdown', show);
+  hit.addEventListener('pointerleave', hide);
+}
+
 // ---------- Screens ----------
 function showMenu() {
   abandonRun();
+  game.daily = null;
   resultsEl.classList.add('hidden');
   playEl.classList.add('hidden');
   menuEl.classList.remove('hidden');
@@ -279,12 +483,8 @@ function elapsedSeconds() {
   return (performance.now() - game.startTime) / 1000;
 }
 
-function shownTime() {
-  return elapsedSeconds() + game.mistakes * PENALTY_SECONDS;
-}
-
 function updateTimer() {
-  timerEl.textContent = formatTime(shownTime());
+  timerEl.textContent = formatTime(elapsedSeconds() + game.mistakes * PENALTY_SECONDS);
 }
 
 function stopTimer() {
@@ -304,38 +504,54 @@ function abandonRun() {
 
 // ---------- Grid ----------
 function updateProgress() {
-  var total = game.values.length;
+  var total = game.order.length;
   foundCountEl.textContent = game.index + '/' + total;
   progressBarEl.style.width = (total ? (game.index / total) * 100 : 0) + '%';
 }
 
+function tileClasses(tile, random) {
+  if (tile.tone) return 'tone-' + tile.tone;
+  return CELL_COLORS[Math.floor(random() * CELL_COLORS.length)];
+}
+
+function paintCell(cell, tile, colorClass) {
+  cell.className = 'grid-cell ' + colorClass + (tile.label.length >= 3 ? ' long' : '');
+  cell.dataset.key = tile.key;
+  cell.dataset.color = colorClass;
+  cell.textContent = tile.label;
+  cell.setAttribute('aria-label', (tile.tone ? (tile.tone === 'a' ? 'Red ' : 'Blue ') : '') +
+    (playing().mode === 'numbers' ? 'number ' : 'letter ') + tile.label);
+}
+
+function showNextTarget() {
+  var tile = game.order[game.index];
+  nextTargetEl.textContent = tile ? tile.label : '✓';
+  nextTargetEl.className = tile && tile.tone ? 'tone-' + tile.tone : '';
+}
+
 function buildGrid() {
-  var size = game.size;
-  game.values = generateValues(size, game.mode);
+  var config = playing();
+  // The daily puzzle lays out the same grid, in the same colours, for everyone.
+  var random = game.daily ? seededRandom(game.daily.seed) : Math.random;
+  game.order = generateSequence(config.size, config.mode, config.variant);
   game.index = 0;
   game.mistakes = 0;
-  var shuffled = shuffle(game.values);
+  var tiles = shuffle(game.order, random);
 
-  gridEl.style.setProperty('--n', size);
+  gridEl.style.setProperty('--n', config.size);
   gridEl.classList.remove('game-complete-celebration');
   gridEl.classList.add('masked');
   gridEl.innerHTML = '';
 
-  shuffled.forEach(function(value, i) {
+  tiles.forEach(function(tile) {
     var cell = document.createElement('div');
-    var label = String(value);
-    cell.className = 'grid-cell ' + CELL_COLORS[Math.floor(Math.random() * CELL_COLORS.length)];
-    if (label.length >= 3) cell.classList.add('long');
-    cell.dataset.value = label;
-    cell.dataset.index = i;
-    cell.textContent = label;
+    paintCell(cell, tile, tileClasses(tile, random));
     cell.setAttribute('role', 'button');
     cell.setAttribute('tabindex', '-1');
-    cell.setAttribute('aria-label', (game.mode === 'numbers' ? 'Number ' : 'Letter ') + label);
     gridEl.appendChild(cell);
   });
 
-  nextTargetEl.textContent = game.values[0];
+  showNextTarget();
   updateProgress();
 }
 
@@ -345,21 +561,39 @@ function setCellsInteractive(interactive) {
   });
 }
 
+// Shuffle variant: the tiles still to find swap places after every correct tap.
+function reshuffleRemaining() {
+  var cells = Array.prototype.filter.call(gridEl.querySelectorAll('.grid-cell'), function(cell) {
+    return !cell.classList.contains('found');
+  });
+  var contents = shuffle(cells.map(function(cell) {
+    return { tile: { key: cell.dataset.key, label: cell.textContent, tone: null }, color: cell.dataset.color };
+  }));
+  cells.forEach(function(cell, i) {
+    paintCell(cell, contents[i].tile, contents[i].color);
+    cell.classList.add('moved');
+  });
+  setTimeout(function() {
+    cells.forEach(function(cell) { cell.classList.remove('moved'); });
+  }, 200);
+}
+
 function handleCell(cell) {
   if (!game.running || cell.classList.contains('found')) return;
 
-  if (cell.dataset.value === String(game.values[game.index])) {
+  if (cell.dataset.key === game.order[game.index].key) {
     cell.classList.remove('wrong');
     cell.classList.add('found');
     cell.setAttribute('tabindex', '-1');
     game.index++;
     playCorrectClick();
     updateProgress();
-    if (game.index >= game.values.length) {
+    if (game.index >= game.order.length) {
       finishRun();
-    } else {
-      nextTargetEl.textContent = game.values[game.index];
+      return;
     }
+    showNextTarget();
+    if (playing().variant === 'shuffle') reshuffleRemaining();
   } else {
     game.mistakes++;
     playWrongClick();
@@ -405,13 +639,15 @@ function startRun() {
   resultsEl.classList.add('hidden');
   showPlay();
 
-  game.finished = false;
   buildGrid();
   timerEl.textContent = formatTime(0);
-  var best = bestFor(game.mode, game.size);
+  var config = playing();
+  var best = game.daily
+    ? (dailyResult(store.runs, game.daily.date) || {}).time
+    : bestFor(config.mode, config.size, config.variant);
   bestTimeEl.textContent = best == null ? '—' : formatTime(best);
 
-  // 3, 2, 1, then the numbers appear and the clock starts.
+  // 3, 2, 1, then the tiles appear and the clock starts.
   var steps = ['3', '2', '1'];
   countdownEl.classList.remove('hidden');
   steps.forEach(function(text, i) {
@@ -422,6 +658,16 @@ function startRun() {
     }, i * COUNTDOWN_STEP_MS));
   });
   game.pending.push(setTimeout(beginTiming, steps.length * COUNTDOWN_STEP_MS));
+}
+
+function startDaily() {
+  game.daily = dailyChallenge(localDateString());
+  startRun();
+}
+
+function startPractice() {
+  game.daily = null;
+  startRun();
 }
 
 function beginTiming() {
@@ -442,48 +688,94 @@ function finishRun() {
   game.finished = true;
   stopTimer();
 
-  var cells = game.values.length;
+  var config = playing();
+  var cells = game.order.length;
   var time = finalTime(elapsed, game.mistakes);
-  var previousBest = bestFor(game.mode, game.size);
-  var verdict = compareToBest(time, previousBest);
-  var stats = runStats(time, game.mistakes, cells);
+  var rankBefore = currentRank();
+  var previousBest = game.daily
+    ? (dailyResult(store.runs, game.daily.date) || {}).time
+    : bestFor(config.mode, config.size, config.variant);
+  if (previousBest === undefined) previousBest = null;
+  var medalBefore = game.daily ? null : medalFor(previousBest, config.size, config.mode, config.variant);
 
   timerEl.textContent = formatTime(time);
-  nextTargetEl.textContent = '✓';
+  showNextTarget();
   gridEl.classList.add('game-complete-celebration');
-  store.add({ time: time, gridSize: game.size, mode: game.mode, mistakes: game.mistakes, date: Date.now() });
+  store.add({
+    time: time, gridSize: config.size, mode: config.mode, variant: config.variant,
+    mistakes: game.mistakes, daily: game.daily ? game.daily.date : null, date: Date.now()
+  });
 
-  if (verdict.isNewBest) playNewBest(); else playGameComplete();
+  var outcome = {
+    time: time,
+    previousBest: previousBest,
+    verdict: compareToBest(time, previousBest),
+    stats: runStats(time, game.mistakes, cells),
+    medalBefore: medalBefore,
+    medalNow: game.daily ? null : medalFor(Math.min(time, previousBest == null ? time : previousBest),
+      config.size, config.mode, config.variant),
+    rankBefore: rankBefore,
+    rankNow: currentRank()
+  };
+
+  if (outcome.verdict.isNewBest || outcome.rankNow.index > rankBefore.index) playNewBest(); else playGameComplete();
   setTimeout(function() {
-    if (game.finished) showResults(time, verdict, stats, previousBest);
+    if (game.finished) showResults(outcome);
   }, 450);
 }
 
-function showResults(time, verdict, stats, previousBest) {
-  $('resultsTitle').textContent = game.size + '×' + game.size + ' ' + modeName(game.mode);
-  $('resultTime').textContent = formatTime(time);
-  $('resultPerCell').textContent = stats.secondsPerCell.toFixed(2) + 's';
-  $('resultAccuracy').textContent = Math.round(stats.accuracy * 100) + '%';
+function showResults(o) {
+  var config = playing();
+  $('resultsTitle').textContent = (game.daily ? '📅 Daily · ' : '') + describe(config);
+  $('resultTime').textContent = formatTime(o.time);
+  $('resultPerCell').textContent = o.stats.secondsPerCell.toFixed(2) + 's';
+  $('resultAccuracy').textContent = Math.round(o.stats.accuracy * 100) + '%';
   $('resultMistakes').textContent = game.mistakes === 0
     ? '0'
     : game.mistakes + ' (+' + formatTime(game.mistakes * PENALTY_SECONDS) + ')';
 
   var deltaEl = $('resultDelta');
   deltaEl.className = 'result-delta';
-  if (verdict.isFirst) {
-    deltaEl.textContent = 'First run at this size: now beat it!';
-  } else if (verdict.isNewBest) {
-    deltaEl.textContent = '−' + formatTime(-verdict.delta) + ' faster than your old best';
+  var bestWord = game.daily ? 'today’s best' : 'your best';
+  if (o.verdict.isFirst) {
+    deltaEl.textContent = game.daily ? 'First try at today’s puzzle!' : 'First run at this grid: now beat it!';
+  } else if (o.verdict.isNewBest) {
+    deltaEl.textContent = '−' + formatTime(-o.verdict.delta) + ' faster than ' + bestWord;
     deltaEl.classList.add('better');
-  } else if (verdict.delta === 0) {
-    deltaEl.textContent = 'Tied your best!';
+  } else if (o.verdict.delta === 0) {
+    deltaEl.textContent = 'Tied ' + bestWord + '!';
   } else {
-    deltaEl.textContent = '+' + formatTime(verdict.delta) + ' off your best (' + formatTime(previousBest) + ')';
+    deltaEl.textContent = '+' + formatTime(o.verdict.delta) + ' off ' + bestWord + ' (' + formatTime(o.previousBest) + ')';
     deltaEl.classList.add('worse');
   }
 
-  $('newBest').classList.toggle('hidden', !verdict.isNewBest);
-  resultsEl.classList.toggle('celebrate', verdict.isNewBest);
+  // Medal earned this run (only when it is better than the one held before).
+  var medalEl = $('resultMedal');
+  var newMedal = o.medalNow && (!o.medalBefore || MEDALS.indexOf(o.medalNow) < MEDALS.indexOf(o.medalBefore));
+  medalEl.classList.toggle('hidden', !newMedal);
+  if (newMedal) medalEl.textContent = o.medalNow.icon + ' ' + o.medalNow.name + ' medal earned!';
+
+  // The next target: the hook for one more try.
+  var goalEl = $('resultGoal');
+  if (game.daily) {
+    goalEl.textContent = 'Practise any grid from the menu to earn medals.';
+  } else {
+    var bestNow = Math.min(o.time, o.previousBest == null ? o.time : o.previousBest);
+    var next = nextMedal(bestNow, config.size, config.mode, config.variant);
+    goalEl.textContent = next
+      ? 'Next: ' + next.medal.icon + ' ' + next.medal.name + ' at ' + formatTime(next.target) +
+        ' (' + formatTime(next.toGo) + ' to go)'
+      : '💎 Every medal on this grid. Try a bigger one!';
+  }
+
+  var rankEl = $('rankUp');
+  var rankedUp = o.rankNow.index > o.rankBefore.index;
+  rankEl.classList.toggle('hidden', !rankedUp);
+  if (rankedUp) rankEl.textContent = '⭐ Rank up: ' + o.rankNow.name + '!';
+
+  var celebrate = o.verdict.isNewBest || newMedal || rankedUp;
+  $('newBest').classList.toggle('hidden', !o.verdict.isNewBest);
+  resultsEl.classList.toggle('celebrate', celebrate);
   resultsEl.classList.remove('hidden');
   retryBtn.focus({ preventScroll: true });
 }
@@ -497,7 +789,8 @@ modeButtons.forEach(function(btn) {
   });
 });
 
-playBtn.addEventListener('click', startRun);
+playBtn.addEventListener('click', startPractice);
+$('dailyBtn').addEventListener('click', startDaily);
 retryBtn.addEventListener('click', startRun);
 $('restartBtn').addEventListener('click', startRun);
 $('menuBtn').addEventListener('click', showMenu);
@@ -511,23 +804,23 @@ soundToggleBtn.addEventListener('click', function() {
 });
 
 $('clearScoresBtn').addEventListener('click', function() {
-  if (confirm('Clear all your best times and run history?')) {
+  if (confirm('Clear all your best times, medals and run history?')) {
     store.clear().then(renderMenu);
   }
 });
 
 document.addEventListener('keydown', function(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  var playing = !playEl.classList.contains('hidden');
-  if (playing && e.key === 'Escape') {
+  var inPlay = !playEl.classList.contains('hidden');
+  if (inPlay && e.key === 'Escape') {
     e.preventDefault();
     showMenu();
-  } else if (playing && (e.key === 'r' || e.key === 'R')) {
+  } else if (inPlay && (e.key === 'r' || e.key === 'R')) {
     e.preventDefault();
     startRun();
-  } else if (!playing && e.key === 'Enter' && document.activeElement === document.body) {
+  } else if (!inPlay && e.key === 'Enter' && document.activeElement === document.body) {
     e.preventDefault();
-    startRun();
+    startPractice();
   }
 });
 
@@ -536,6 +829,7 @@ document.addEventListener('keydown', function(e) {
   var settings = loadSettings();
   if (settings.mode === 'numbers' || settings.mode === 'letters') game.mode = settings.mode;
   if (GRID_SIZES.indexOf(settings.size) !== -1) game.size = settings.size;
+  if (VARIANTS.indexOf(settings.variant) !== -1) game.variant = settings.variant;
   if (settings.sound === false) soundEnabled = false;
   renderSoundButton();
   renderMenu();
