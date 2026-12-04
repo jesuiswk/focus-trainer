@@ -181,3 +181,85 @@ describe('API /api/scores', () => {
     }
   });
 });
+
+describe('API /api/runs', () => {
+  let server;
+  let baseUrl;
+  const TEST_DB_PATH = path.join(import.meta.dirname, '.tmp-test-runs.db');
+
+  function post(body) {
+    return fetchJson(baseUrl + '/api/scores', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  beforeAll(async () => {
+    if (fs.existsSync(TEST_DB_PATH)) fs.unlinkSync(TEST_DB_PATH);
+    server = await startServer({ dbPath: TEST_DB_PATH, port: 0 });
+    baseUrl = 'http://127.0.0.1:' + server.port;
+  });
+
+  afterAll(async () => {
+    if (server) await server.close();
+    if (fs.existsSync(TEST_DB_PATH)) fs.unlinkSync(TEST_DB_PATH);
+  });
+
+  it('stores mistakes and returns every run oldest first', async () => {
+    const saved = await post({ name: 'Player', time: 20, gridSize: 5, mode: 'numbers', mistakes: 2 });
+    expect(saved.data.mistakes).toBe(2);
+    await post({ name: 'Player', time: 4, gridSize: 3, mode: 'numbers' });
+    await post({ name: 'Player', time: 18, gridSize: 5, mode: 'numbers', mistakes: -3 });
+
+    const res = await fetchJson(baseUrl + '/api/runs');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('application/json');
+    expect(res.data.map((r) => r.time)).toEqual([20, 4, 18]);
+    expect(res.data.map((r) => r.mistakes)).toEqual([2, 0, 0]);
+  });
+
+  it('keeps big-grid runs even when many faster small-grid runs exist', async () => {
+    for (let i = 0; i < 105; i++) {
+      await post({ name: 'Player', time: 1 + i / 100, gridSize: 2, mode: 'numbers' });
+    }
+    const scores = await fetchJson(baseUrl + '/api/scores');
+    expect(scores.data.some((r) => r.gridSize === 5)).toBe(false); // the old top-100 list hides them
+    const runs = await fetchJson(baseUrl + '/api/runs');
+    expect(runs.data.filter((r) => r.gridSize === 5)).toHaveLength(2);
+  });
+});
+
+describe('Upgrading a version 1.0 score database', () => {
+  const OLD_DB_PATH = path.join(import.meta.dirname, '.tmp-test-old.db');
+
+  afterAll(() => {
+    if (fs.existsSync(OLD_DB_PATH)) fs.unlinkSync(OLD_DB_PATH);
+  });
+
+  it('adds the mistakes column and keeps the old scores', async () => {
+    const initSqlJs = createRequire(import.meta.url)('sql.js');
+    const SQL = await initSqlJs();
+    const old = new SQL.Database();
+    old.run('CREATE TABLE highscores (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, ' +
+      'time REAL NOT NULL, gridSize INTEGER NOT NULL, mode TEXT NOT NULL, date INTEGER NOT NULL)');
+    old.run("INSERT INTO highscores (name, time, gridSize, mode, date) VALUES ('Old', 9.9, 5, 'numbers', 1)");
+    fs.writeFileSync(OLD_DB_PATH, Buffer.from(old.export()));
+
+    const server = await startServer({ dbPath: OLD_DB_PATH, port: 0 });
+    try {
+      const baseUrl = 'http://127.0.0.1:' + server.port;
+      const runs = await fetchJson(baseUrl + '/api/runs');
+      expect(runs.data).toEqual([{ id: 1, time: 9.9, gridSize: 5, mode: 'numbers', date: 1, mistakes: 0 }]);
+      const saved = await fetchJson(baseUrl + '/api/scores', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Player', time: 8, gridSize: 5, mode: 'numbers', mistakes: 1 }),
+      });
+      expect(saved.status).toBe(200);
+      expect(saved.data.mistakes).toBe(1);
+    } finally {
+      await server.close();
+    }
+  });
+});

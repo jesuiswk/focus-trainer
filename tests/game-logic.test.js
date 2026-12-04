@@ -3,7 +3,10 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { shuffle, generateValues, formatTime, escapeHtml, CELL_COLORS } from '../public/game-logic.js';
+import {
+  shuffle, generateValues, formatTime, escapeHtml, CELL_COLORS, GRID_SIZES, PENALTY_SECONDS,
+  letterLabel, roundTime, finalTime, runStats, recordKey, bestTimes, compareToBest,
+} from '../public/game-logic.js';
 
 describe('shuffle()', () => {
   it('should return an array of the same length', () => {
@@ -68,7 +71,7 @@ describe('generateValues()', () => {
   it('should handle maximum grid size (10)', () => {
     expect(generateValues(10, 'numbers')).toHaveLength(100);
     expect(generateValues(10, 'letters')).toHaveLength(100);
-    expect(generateValues(10, 'letters')[99]).toBe(String.fromCharCode(65 + 99));
+    expect(generateValues(10, 'letters')[99]).toBe('CV');
   });
 
   it('should return sequential integers with no gaps for numbers', () => {
@@ -145,5 +148,69 @@ describe('CELL_COLORS', () => {
     expect(CELL_COLORS).toContain('color-green');
     expect(CELL_COLORS).toContain('color-orange');
     expect(CELL_COLORS).toContain('color-purple');
+  });
+});
+
+describe('letterLabel()', () => {
+  it('runs A..Z, then AA, AB.. like spreadsheet columns', () => {
+    expect(letterLabel(0)).toBe('A');
+    expect(letterLabel(25)).toBe('Z');
+    expect(letterLabel(26)).toBe('AA');
+    expect(letterLabel(27)).toBe('AB');
+    expect(letterLabel(51)).toBe('AZ');
+    expect(letterLabel(52)).toBe('BA');
+  });
+
+  it('only ever produces capital letters, even on the largest grid', () => {
+    const labels = generateValues(Math.max(...GRID_SIZES), 'letters');
+    for (const label of labels) expect(label).toMatch(/^[A-Z]+$/);
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+});
+
+describe('run scoring', () => {
+  it('rounds times to 0.1s', () => {
+    expect(roundTime(12.34)).toBe(12.3);
+    expect(roundTime(12.35)).toBe(12.4);
+  });
+
+  it('adds a penalty for every wrong tap', () => {
+    expect(finalTime(10, 0)).toBe(10);
+    expect(finalTime(10, 3)).toBe(roundTime(10 + 3 * PENALTY_SECONDS));
+    expect(PENALTY_SECONDS).toBeGreaterThan(0);
+  });
+
+  it('reports seconds per tile and accuracy', () => {
+    expect(runStats(25, 0, 25)).toEqual({ secondsPerCell: 1, accuracy: 1 });
+    expect(runStats(12.5, 5, 25).accuracy).toBeCloseTo(25 / 30);
+  });
+});
+
+describe('personal bests', () => {
+  const runs = [
+    { time: 20, gridSize: 5, mode: 'numbers' },
+    { time: 15.5, gridSize: 5, mode: 'numbers' },
+    { time: 3, gridSize: 3, mode: 'numbers' },
+    { time: 9, gridSize: 5, mode: 'letters' },
+  ];
+
+  it('keeps one best per mode and grid size, so a tiny grid never hides a big one', () => {
+    const bests = bestTimes(runs);
+    expect(bests[recordKey('numbers', 5)]).toEqual({ time: 15.5, count: 2 });
+    expect(bests[recordKey('numbers', 3)]).toEqual({ time: 3, count: 1 });
+    expect(bests[recordKey('letters', 5)]).toEqual({ time: 9, count: 1 });
+    expect(bests[recordKey('letters', 3)]).toBeUndefined();
+  });
+
+  it('accepts runs saved with string fields and skips broken ones', () => {
+    const bests = bestTimes([{ time: '7.5', gridSize: '4', mode: 'numbers' }, { time: 'x', gridSize: 4, mode: 'numbers' }]);
+    expect(bests[recordKey('numbers', 4)]).toEqual({ time: 7.5, count: 1 });
+  });
+
+  it('says whether a time beats, ties or misses the old best', () => {
+    expect(compareToBest(10, null)).toEqual({ isFirst: true, isNewBest: false, delta: 0 });
+    expect(compareToBest(9.2, 10)).toEqual({ isFirst: false, isNewBest: true, delta: -0.8 });
+    expect(compareToBest(10, 10)).toEqual({ isFirst: false, isNewBest: false, delta: 0 });
+    expect(compareToBest(11.5, 10)).toEqual({ isFirst: false, isNewBest: false, delta: 1.5 });
   });
 });

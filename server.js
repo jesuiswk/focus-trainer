@@ -34,9 +34,25 @@ async function startServer(options) {
     'time REAL NOT NULL,' +
     'gridSize INTEGER NOT NULL,' +
     'mode TEXT NOT NULL,' +
-    'date INTEGER NOT NULL)'
+    'date INTEGER NOT NULL,' +
+    'mistakes INTEGER NOT NULL DEFAULT 0)'
   );
+  // Databases from version 1.0 have no mistakes column yet.
+  const columns = db.exec('PRAGMA table_info(highscores)')[0].values.map(function(row) { return row[1]; });
+  if (columns.indexOf('mistakes') === -1) {
+    db.run('ALTER TABLE highscores ADD COLUMN mistakes INTEGER NOT NULL DEFAULT 0');
+  }
   saveDb();
+
+  function selectAll(sql) {
+    const stmt = db.prepare(sql);
+    const rows = [];
+    while (stmt.step()) {
+      rows.push(stmt.getAsObject());
+    }
+    stmt.free();
+    return rows;
+  }
 
   function saveDb() {
     fs.writeFileSync(dbPath, Buffer.from(db.export()));
@@ -49,15 +65,21 @@ async function startServer(options) {
 
   app.get('/api/scores', function(req, res) {
     try {
-      const stmt = db.prepare('SELECT id, name, time, gridSize, mode, date FROM highscores ORDER BY time ASC LIMIT 100');
-      const rows = [];
-      while (stmt.step()) {
-        rows.push(stmt.getAsObject());
-      }
-      stmt.free();
-      res.json(rows);
+      res.json(selectAll('SELECT id, name, time, gridSize, mode, date FROM highscores ORDER BY time ASC LIMIT 100'));
     } catch (err) {
       res.status(500).json({ error: 'Failed to fetch scores' });
+    }
+  });
+
+  // Every run (most recent 5000), oldest first: the game works out personal bests from these.
+  app.get('/api/runs', function(req, res) {
+    try {
+      const rows = selectAll(
+        'SELECT id, time, gridSize, mode, date, mistakes FROM highscores ORDER BY date DESC, id DESC LIMIT 5000'
+      );
+      res.json(rows.reverse());
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to fetch runs' });
     }
   });
 
@@ -69,11 +91,15 @@ async function startServer(options) {
       }
       const date = Date.now();
       const roundedTime = parseFloat(parseFloat(body.time).toFixed(1));
-      db.run('INSERT INTO highscores (name, time, gridSize, mode, date) VALUES (?, ?, ?, ?, ?)',
-        [body.name, roundedTime, body.gridSize, body.mode, date]);
+      const mistakes = Number.isInteger(body.mistakes) && body.mistakes > 0 ? body.mistakes : 0;
+      db.run('INSERT INTO highscores (name, time, gridSize, mode, date, mistakes) VALUES (?, ?, ?, ?, ?, ?)',
+        [body.name, roundedTime, body.gridSize, body.mode, date, mistakes]);
       const id = db.exec('SELECT last_insert_rowid() as id')[0].values[0][0];
       saveDb();
-      res.json({ id: id, name: body.name, time: roundedTime, gridSize: body.gridSize, mode: body.mode, date: date });
+      res.json({
+        id: id, name: body.name, time: roundedTime, gridSize: body.gridSize, mode: body.mode,
+        date: date, mistakes: mistakes
+      });
     } catch (err) {
       res.status(500).json({ error: 'Failed to save score' });
     }

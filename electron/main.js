@@ -20,16 +20,23 @@ if (process.platform === 'linux' && launchedBySteam) {
   app.commandLine.appendSwitch('no-sandbox');
 }
 
+const PREFERRED_PORT = 47823;
+
 let mainWindow = null;
 let scoreServer = null;
 
 async function createWindow() {
   // Scores live in the player's own app-data folder, because the
   // Steam install folder may be read-only and is replaced on updates.
-  scoreServer = await startServer({
-    dbPath: path.join(app.getPath('userData'), 'highscores.db'),
-    port: 0,
-  });
+  // A fixed port keeps the page's origin the same between launches, so settings saved
+  // in the page (mode, grid size, sound) are still there next time. If another program
+  // holds the port, any free one still works; only those settings reset.
+  const dbPath = path.join(app.getPath('userData'), 'highscores.db');
+  try {
+    scoreServer = await startServer({ dbPath: dbPath, port: PREFERRED_PORT });
+  } catch (err) {
+    scoreServer = await startServer({ dbPath: dbPath, port: 0 });
+  }
   const appUrl = 'http://127.0.0.1:' + scoreServer.port + '/';
 
   mainWindow = new BrowserWindow({

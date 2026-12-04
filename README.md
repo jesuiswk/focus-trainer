@@ -6,23 +6,24 @@ A focus training game for desktop (Steam) and the web that improves concentratio
 
 ## 🎮 How It Works
 
-The game presents a grid of randomly shuffled numbers (1, 2, 3, ...) or letters (A, B, C, ...). Your goal is to click them **in sequential order** as quickly as possible. Each correct click marks the cell as found, and the next target is displayed. Make a mistake? The cell flashes red briefly.
+The game presents a grid of randomly shuffled numbers (1, 2, 3, ...) or letters (A, B, C, ...). Your goal is to tap them **in sequential order** as quickly as possible. Each correct tap marks the tile as found, and the next target is displayed. A wrong tap flashes red and adds **0.5s** to your time.
 
-- **Numbers Mode** 🔢 — Click 1, then 2, then 3... all the way through the grid
-- **Letters Mode** 🔤 — Click A, then B, then C... through the alphabet
-- **Grid Size** — Choose from 2×2 up to 10×10 (harder grids = more cells)
-- **High Scores** — Your fastest times are saved and displayed in a leaderboard
+- **Numbers Mode** 🔢 — Tap 1, then 2, then 3... all the way through the grid
+- **Letters Mode** 🔤 — Tap A, B, C... Z, then AA, AB... on grids bigger than 5×5
+- **Grid Size** — 3×3 up to 10×10
+- **Personal Bests** — One best time per grid size and mode, shown on the size buttons and in the menu
 
 ## Features
 
-- **Two Game Modes**: Numbers mode (click 1, 2, 3...) or Letters mode (click A, B, C...)
-- **Adjustable Grid Size**: 2×2 up to 10×10
-- **Sound Feedback**: Audio tones for correct clicks, wrong clicks, and game completion
-- **Sound Toggle**: Turn sound on/off
-- **Keyboard Accessible**: Grid cells are focusable and clickable with Enter/Space keys
-- **Progress Tracking**: "Found" counter and animated progress bar
-- **Win Celebration**: Rainbow border animation when you complete the grid
-- **High Scores**: Persistent leaderboard via SQLite database (with localStorage fallback)
+- **Made for phones too**: the grid always fills the screen as the largest square that fits, in portrait and
+  landscape (where the HUD moves to a side column); taps register on touch-down and never zoom the page
+- **One more try**: a 3-2-1 countdown (tiles stay hidden until Go), then a results card with your time,
+  seconds per tile, accuracy, and how it compares with your best; **Retry** is one tap or Enter/Space away
+- **New best fanfare** when you beat your time for that grid size and mode
+- **Keyboard**: Enter to play or retry, R to restart, Esc for the menu; tiles are focusable and work with Enter/Space
+- **Sound** effects with an on/off toggle; mode, grid size and sound are remembered
+- **Scores**: saved in the local SQLite database when the score server runs (`npm start`, desktop app);
+  anywhere else, such as a static web host or opening `public/index.html` directly, they stay on the device
 - **Desktop App**: Packaged with Electron for release on Steam (Windows and Linux, including Steam Deck)
 
 ## 🏗️ Project Structure
@@ -81,20 +82,22 @@ npm run test:watch   # re-run on every change
 
 | Test File | Tests | What It Covers |
 |-----------|-------|----------------|
-| `tests/game-logic.test.js` | 25 | `shuffle()`, `generateValues()`, `formatTime()`, `escapeHtml()` |
-| `tests/server.test.js` | 12 | `GET/POST/DELETE /api/scores`, validation, ordering, serving the page, not exposing server files |
+| `tests/game-logic.test.js` | 33 | shuffling, grid values (incl. AA, AB letters), times and penalties, per-tile stats, personal bests |
+| `tests/server.test.js` | 15 | `/api/scores` and `/api/runs`, validation, ordering, mistakes, upgrading a 1.0 database, serving the page, not exposing server files |
 
 ## 📡 API Endpoints
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/api/scores` | Returns top 100 high scores (sorted by time ascending) |
-| `POST` | `/api/scores` | Save a new score (requires `name`, `time`, `gridSize`, `mode`) |
+| `GET` | `/api/runs` | Returns every run (latest 5000, oldest first), used for personal bests |
+| `POST` | `/api/scores` | Save a new score (requires `name`, `time`, `gridSize`, `mode`; optional `mistakes`) |
 | `DELETE` | `/api/scores` | Clear all high scores |
 
 The server only listens on `127.0.0.1`, so other computers on the network can't reach it.
 
-The API has an automatic **localStorage fallback** — if the server is unreachable, scores are saved in the browser's local storage.
+If the page can't reach the server (no `/api/runs`), the game keeps scores in the browser's local storage instead.
+Score databases from version 1.0 are upgraded automatically (a `mistakes` column is added).
 
 ## 🚂 Releasing on Steam
 
