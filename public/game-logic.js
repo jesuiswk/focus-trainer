@@ -320,16 +320,22 @@ function localDateString(date) {
  * The puzzle for a date: the same size, mode, variant and layout for everyone that day.
  * Returns { date, size, mode, variant, seed }.
  */
-function dailyChallenge(dateString) {
+function dailyChallenge(dateString, variants) {
+  var pool = variants && variants.length ? variants : VARIANTS;
   var seed = hashString('focus-trainer:' + dateString);
   var rand = seededRandom(seed);
   return {
     date: dateString,
     size: DAILY_SIZES[Math.floor(rand() * DAILY_SIZES.length)],
     mode: rand() < 0.65 ? 'numbers' : 'letters',
-    variant: VARIANTS[Math.floor(rand() * VARIANTS.length)],
+    variant: pool[Math.floor(rand() * pool.length)],
     seed: seed
   };
+}
+
+/** Variants an edition can play: every one in the full game, only Classic in the free demo. */
+function playableVariants(edition) {
+  return edition && edition.demo ? ['classic'] : VARIANTS.slice();
 }
 
 /** Best time and attempts for one day's puzzle, or null if it wasn't played. */
@@ -401,6 +407,7 @@ if (typeof module !== 'undefined' && module.exports) {
     rankFor: rankFor,
     localDateString: localDateString,
     dailyChallenge: dailyChallenge,
+    playableVariants: playableVariants,
     dailyResult: dailyResult,
     daysPlayed: daysPlayed,
     escapeHtml: escapeHtml

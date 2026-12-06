@@ -14,7 +14,7 @@
   <!-- Menu: pick a mode and size, see your best times -->
   <main id="menu" class="screen menu">
     <header class="brand">
-      <h1>🎯 Focus Trainer</h1>
+      <h1><span class="brand-icon" aria-hidden="true">🎯</span> Focus Trainer</h1>
       <p class="tagline">Tap the tiles in order, as fast as you can.</p>
       <div class="rank" id="rankBox">
         <div class="rank-line">
@@ -26,6 +26,13 @@
         <div id="rankNext" class="rank-next"></div>
       </div>
     </header>
+
+    <!-- Shown only in the free web demo -->
+    <section id="demoBanner" class="panel demo-banner hidden">
+      <p class="demo-text"><strong>Free demo:</strong> Classic is unlocked. The full game adds the
+        Reverse, Two-colour and Shuffle variants to every grid and the daily puzzle.</p>
+      <a id="fullGameLink" class="primary demo-link hidden" target="_blank" rel="noopener">Get the full game</a>
+    </section>
 
     <section class="panel daily">
       <div class="daily-text">
@@ -113,6 +120,7 @@
     </div>
   </main>
 
+  <script src="edition.js"></script>
   <script src="game-logic.js"></script>
   <script src="app.js"></script>
 </body>

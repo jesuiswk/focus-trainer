@@ -42,10 +42,13 @@ focus-trainer/
 │   ├── index.html
 │   ├── app.js             # Game UI and logic
 │   ├── game-logic.js      # Shared pure logic (also used by the tests)
+│   ├── edition.js         # Full game or free web demo (the demo build replaces it)
 │   └── style.css
 ├── server.js              # Express + SQLite high-score server
 ├── electron/
 │   └── main.js            # Desktop entry point: starts the server and opens the window
+├── scripts/
+│   └── build-itch-demo.js # Builds the free web demo for itch.io
 ├── steam/                 # SteamPipe upload scripts (app_build.vdf + one depot file per OS)
 ├── tests/
 │   ├── game-logic.test.js # Core game logic tests
@@ -132,6 +135,21 @@ You need a [Steamworks](https://partner.steamgames.com/) account, and an App ID 
 
 The desktop app already turns on what the Steam overlay needs on Windows, and turns off Electron's
 sandbox on Linux when Steam launches it, because Steam doesn't keep the file permission that sandbox needs.
+
+## 🕹️ Free web demo on itch.io
+
+```bash
+npm run build:itch
+```
+
+This builds a demo with only the Classic variant unlocked (Reverse, Two-colour and Shuffle show as locked,
+and the daily puzzle is always Classic) into `dist/itch-demo/`, and zips it as
+`dist/focus-trainer-itch-demo.zip`. The demo keeps scores in the player's browser and never calls the
+score server.
+
+To publish, make an HTML project on itch.io, upload the zip and tick *This file will be played in the
+browser*. Once the Steam store page is live, set `FULL_GAME_URL` at the top of
+`scripts/build-itch-demo.js` and rebuild: the demo then shows a "Get the full game" button.
 
 ## 🛠️ Tech Stack
 

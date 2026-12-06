@@ -123,6 +123,9 @@ button:focus-visible,
   background-clip: text;
 }
 
+/* The gradient fill above would paint over the emoji's own colours. */
+.brand-icon { -webkit-text-fill-color: initial; }
+
 .tagline { color: #bbb; margin-top: 4px; }
 
 .panel {
@@ -603,6 +606,32 @@ button:focus-visible,
   background: rgba(247, 151, 30, 0.16);
 }
 
+.variant-btn.locked {
+  border-style: dashed;
+  color: #888;
+  background: transparent;
+}
+
+/* ---------- Web demo banner ---------- */
+.demo-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-color: rgba(105, 240, 174, 0.35);
+}
+
+.demo-text { flex: 1; font-size: 0.88rem; line-height: 1.4; color: #ccc; }
+
+.demo-link {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  text-decoration: none;
+  font-size: 0.95rem;
+}
+
 .variant-desc {
   margin: 8px 2px 12px;
   font-size: 0.85rem;
@@ -721,8 +750,8 @@ button:focus-visible,
 
 @media (max-width: 380px) {
   .variant-btn { font-size: 0.74rem; }
-  .daily { flex-wrap: wrap; }
-  .daily-btn { width: 100%; }
+  .daily, .demo-banner { flex-wrap: wrap; }
+  .daily-btn, .demo-link { width: 100%; justify-content: center; }
 }
 
 /* ---------- Landscape phones: HUD in a side column, board gets the full height ---------- */

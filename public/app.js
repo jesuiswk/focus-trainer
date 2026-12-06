@@ -66,6 +66,15 @@ function saveSettings() {
   } catch (e) {}
 }
 
+// ---------- Edition ----------
+// The full game, or the free web demo built by npm run build:itch (set in edition.js).
+var EDITION = window.FOCUS_TRAINER_EDITION || { demo: false, fullGameUrl: '' };
+var PLAYABLE_VARIANTS = playableVariants(EDITION);
+
+function isPlayable(variant) {
+  return PLAYABLE_VARIANTS.indexOf(variant) !== -1;
+}
+
 // ---------- Run storage ----------
 // With the local server (npm start, desktop app) runs go to its SQLite database.
 // Anywhere else (a static web host, a phone home-screen app) they stay on the device.
@@ -78,7 +87,8 @@ var store = {
   runs: [],
 
   init: function() {
-    if (location.protocol === 'file:') {
+    // The web demo has no score server: its host's /api is someone else's.
+    if (location.protocol === 'file:' || EDITION.demo) {
       store.runs = readLocalRuns();
       return Promise.resolve();
     }
@@ -242,7 +252,7 @@ function renderRank() {
 }
 
 function renderDaily() {
-  var today = dailyChallenge(localDateString());
+  var today = dailyChallenge(localDateString(), PLAYABLE_VARIANTS);
   var result = dailyResult(store.runs, today.date);
   var days = daysPlayed(store.runs);
   $('dailyDesc').textContent = describe(today);
@@ -263,13 +273,19 @@ function renderVariantPicker() {
   variantPickerEl.innerHTML = '';
   VARIANTS.forEach(function(variant) {
     var info = VARIANT_INFO[variant];
+    var locked = !isPlayable(variant);
     var btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'variant-btn';
+    btn.className = 'variant-btn' + (locked ? ' locked' : '');
     btn.setAttribute('role', 'radio');
     btn.setAttribute('aria-checked', String(variant === game.variant));
-    btn.textContent = info.icon + ' ' + info.name;
+    if (locked) btn.setAttribute('aria-disabled', 'true');
+    btn.textContent = (locked ? '🔒 ' : info.icon + ' ') + info.name;
     btn.addEventListener('click', function() {
+      if (locked) {
+        $('variantDesc').textContent = '🔒 ' + info.name + ' is in the full game. ' + info.desc;
+        return;
+      }
       game.variant = variant;
       saveSettings();
       renderMenu();
@@ -277,6 +293,16 @@ function renderVariantPicker() {
     variantPickerEl.appendChild(btn);
   });
   $('variantDesc').textContent = VARIANT_INFO[game.variant].desc;
+}
+
+function renderDemoBanner() {
+  if (!EDITION.demo) return;
+  $('demoBanner').classList.remove('hidden');
+  var link = $('fullGameLink');
+  if (EDITION.fullGameUrl) {
+    link.href = EDITION.fullGameUrl;
+    link.classList.remove('hidden');
+  }
 }
 
 function renderSizePicker() {
@@ -661,7 +687,7 @@ function startRun() {
 }
 
 function startDaily() {
-  game.daily = dailyChallenge(localDateString());
+  game.daily = dailyChallenge(localDateString(), PLAYABLE_VARIANTS);
   startRun();
 }
 
@@ -829,8 +855,9 @@ document.addEventListener('keydown', function(e) {
   var settings = loadSettings();
   if (settings.mode === 'numbers' || settings.mode === 'letters') game.mode = settings.mode;
   if (GRID_SIZES.indexOf(settings.size) !== -1) game.size = settings.size;
-  if (VARIANTS.indexOf(settings.variant) !== -1) game.variant = settings.variant;
+  if (isPlayable(settings.variant)) game.variant = settings.variant;
   if (settings.sound === false) soundEnabled = false;
+  renderDemoBanner();
   renderSoundButton();
   renderMenu();
   store.init().then(renderMenu);

@@ -8,6 +8,7 @@ import {
   letterLabel, roundTime, finalTime, runStats, recordKey, bestTimes, compareToBest,
   VARIANTS, MEDALS, RANKS, hashString, seededRandom, generateSequence, runsFor, medalTarget, medalFor,
   nextMedal, totalPoints, rankFor, localDateString, dailyChallenge, dailyResult, daysPlayed,
+  playableVariants,
 } from '../public/game-logic.js';
 
 describe('shuffle()', () => {
@@ -331,6 +332,17 @@ describe('daily puzzle', () => {
     expect(new Set(week).size).toBeGreaterThan(1);
   });
 
+  it('uses only the variants it is given, on the same grid as the full game', () => {
+    const days = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'].map((d) => '2026-12-' + d);
+    for (const date of days) {
+      const full = dailyChallenge(date);
+      const demo = dailyChallenge(date, ['classic']);
+      expect(demo.variant).toBe('classic');
+      expect({ size: demo.size, mode: demo.mode, seed: demo.seed })
+        .toEqual({ size: full.size, mode: full.mode, seed: full.seed });
+    }
+  });
+
   it('tracks today’s best and counts days played, never a streak', () => {
     const runs = [
       { time: 20, daily: '2026-12-01' },
@@ -341,5 +353,17 @@ describe('daily puzzle', () => {
     expect(dailyResult(runs, '2026-12-03')).toEqual({ time: 15, count: 2 });
     expect(dailyResult(runs, '2026-12-02')).toBeNull();
     expect(daysPlayed(runs)).toBe(2);
+  });
+});
+describe('playableVariants()', () => {
+  it('gives the full game every variant and the demo only Classic', () => {
+    expect(playableVariants({ demo: false })).toEqual(VARIANTS);
+    expect(playableVariants(undefined)).toEqual(VARIANTS);
+    expect(playableVariants({ demo: true })).toEqual(['classic']);
+  });
+
+  it('returns a copy, so callers cannot change the variant list', () => {
+    playableVariants({ demo: false }).push('extra');
+    expect(VARIANTS).not.toContain('extra');
   });
 });
